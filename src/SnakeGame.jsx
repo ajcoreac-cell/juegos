@@ -8,7 +8,6 @@ const SPEED_MAP = {
   hard: 85,
 };
 
-// Genera obstáculos según el nivel (1 a 100)
 const getObstacles = (level) => {
   const obs = [];
   if (level >= 3) {
@@ -43,111 +42,6 @@ const getRandomFood = (snake1, snake2, obstacles) => {
   return { x: 9, y: 9 };
 };
 
-// Componente reutilizable de Trackpad táctil
-function Trackpad({ label, color, bg, border, rotated = false, onDirection }) {
-  const startRef = useRef({ x: 0, y: 0, active: false });
-  const [thumb, setThumb] = useState({ x: 0, y: 0, active: false });
-
-  const handleStart = (e) => {
-    const touch = e.touches ? e.touches[0] : e;
-    startRef.current = { x: touch.clientX, y: touch.clientY, active: true };
-    setThumb({ x: 0, y: 0, active: true });
-  };
-
-  const handleMove = (e) => {
-    if (!startRef.current.active) return;
-    const touch = e.touches ? e.touches[0] : e;
-    const dx = touch.clientX - startRef.current.x;
-    const dy = touch.clientY - startRef.current.y;
-
-    const maxOffset = 28;
-    const dist = Math.hypot(dx, dy);
-    const clampedX = dist > maxOffset ? (dx / dist) * maxOffset : dx;
-    const clampedY = dist > maxOffset ? (dy / dist) * maxOffset : dy;
-
-    setThumb({
-      x: rotated ? -clampedX : clampedX,
-      y: rotated ? -clampedY : clampedY,
-      active: true,
-    });
-
-    const minSwipe = 14;
-    if (Math.abs(dx) > minSwipe || Math.abs(dy) > minSwipe) {
-      if (Math.abs(dx) > Math.abs(dy)) {
-        onDirection(dx > 0 ? { x: 1, y: 0 } : { x: -1, y: 0 });
-      } else {
-        onDirection(dy > 0 ? { x: 0, y: 1 } : { x: 0, y: -1 });
-      }
-      startRef.current.x = touch.clientX;
-      startRef.current.y = touch.clientY;
-    }
-  };
-
-  const handleEnd = () => {
-    startRef.current.active = false;
-    setThumb({ x: 0, y: 0, active: false });
-  };
-
-  return (
-    <div
-      onTouchStart={handleStart}
-      onTouchMove={handleMove}
-      onTouchEnd={handleEnd}
-      onMouseDown={handleStart}
-      onMouseMove={handleMove}
-      onMouseUp={handleEnd}
-      onMouseLeave={handleEnd}
-      style={{
-        position: 'relative',
-        width: '100%',
-        maxWidth: '340px',
-        height: rotated ? '95px' : '125px',
-        margin: '0 auto',
-        backgroundColor: bg,
-        border: `2px dashed ${border}`,
-        borderRadius: '18px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        touchAction: 'none',
-        userSelect: 'none',
-        cursor: 'grab',
-        transform: rotated ? 'rotate(180deg)' : 'none',
-        overflow: 'hidden',
-      }}
-    >
-      <span style={{ position: 'absolute', top: '6px', fontSize: '12px', opacity: 0.35 }}>▲</span>
-      <span style={{ position: 'absolute', bottom: '6px', fontSize: '12px', opacity: 0.35 }}>▼</span>
-      <span style={{ position: 'absolute', left: '10px', fontSize: '12px', opacity: 0.35 }}>◄</span>
-      <span style={{ position: 'absolute', right: '10px', fontSize: '12px', opacity: 0.35 }}>►</span>
-
-      <span style={{
-        position: 'absolute',
-        bottom: '8px',
-        right: '12px',
-        fontSize: '10px',
-        fontWeight: 'bold',
-        color,
-        opacity: 0.65,
-      }}>
-        {label}
-      </span>
-
-      <div style={{
-        width: '44px',
-        height: '44px',
-        borderRadius: '50%',
-        backgroundColor: color,
-        opacity: thumb.active ? 0.85 : 0.25,
-        transform: `translate(${thumb.x}px, ${thumb.y}px) scale(${thumb.active ? 1.15 : 1})`,
-        transition: thumb.active ? 'none' : 'transform 0.15s ease, opacity 0.15s ease',
-        boxShadow: thumb.active ? `0 0 12px ${color}` : 'none',
-        pointerEvents: 'none',
-      }} />
-    </div>
-  );
-}
-
 export default function SnakeGame({
   difficulty = 'normal',
   stats = { maxLevel: 1, record: 0, stars: 0 },
@@ -171,7 +65,9 @@ export default function SnakeGame({
   const [food, setFood] = useState({ x: 9, y: 9 });
   const [winnerText, setWinnerText] = useState('');
 
-  const touchStartRef = useRef({ x: 0, y: 0 });
+  // Guarda el punto de inicio de cada dedo (por identifier) para multitouch real
+  const touchesRef = useRef({});
+  const containerRef = useRef(null);
 
   const targetScore = 5 + Math.floor(level * 0.5);
 
@@ -208,25 +104,62 @@ export default function SnakeGame({
     setScore2(0);
     setFood(getRandomFood(initS1, initS2, newObs));
     setWinnerText('');
+    touchesRef.current = {};
     setMode('playing');
   };
 
-  const handleBoardTouchStart = (e) => {
-    const touch = e.touches[0];
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  // Detección instantánea del dedo en toda la zona de juego
+  const handleTouchStart = (e) => {
+    if (mode !== 'playing') return;
+    const rect = containerRef.current?.getBoundingClientRect();
+    const midY = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      touchesRef.current[t.identifier] = {
+        x: t.clientX,
+        y: t.clientY,
+        player: isTwoPlayers && t.clientY < midY ? 2 : 1,
+      };
+    }
   };
 
-  const handleBoardTouchEnd = (e) => {
+  const handleTouchMove = (e) => {
     if (mode !== 'playing') return;
-    const touch = e.changedTouches[0];
-    const dx = touch.clientX - touchStartRef.current.x;
-    const dy = touch.clientY - touchStartRef.current.y;
-    if (Math.abs(dx) < 20 && Math.abs(dy) < 20) return;
+    const minSwipe = 18; // Sensibilidad alta para giro inmediato
 
-    if (Math.abs(dx) > Math.abs(dy)) {
-      setDir1Safe(dx > 0 ? { x: 1, y: 0 } : { x: -1, y: 0 });
-    } else {
-      setDir1Safe(dy > 0 ? { x: 0, y: 1 } : { x: 0, y: -1 });
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      const start = touchesRef.current[t.identifier];
+      if (!start) continue;
+
+      const dx = t.clientX - start.x;
+      const dy = t.clientY - start.y;
+
+      if (Math.abs(dx) >= minSwipe || Math.abs(dy) >= minSwipe) {
+        let newDir;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          newDir = dx > 0 ? { x: 1, y: 0 } : { x: -1, y: 0 };
+        } else {
+          newDir = dy > 0 ? { x: 0, y: 1 } : { x: 0, y: -1 };
+        }
+
+        if (start.player === 2) {
+          setDir2Safe(newDir);
+        } else {
+          setDir1Safe(newDir);
+        }
+
+        // Actualiza el punto de referencia para encadenar giros sin levantar el dedo
+        start.x = t.clientX;
+        start.y = t.clientY;
+      }
+    }
+  };
+
+  const handleTouchEnd = (e) => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      delete touchesRef.current[e.changedTouches[i].identifier];
     }
   };
 
@@ -244,7 +177,7 @@ export default function SnakeGame({
     [level, onSaveProgress]
   );
 
-  // Bucle principal del juego
+  // Bucle principal
   useEffect(() => {
     if (mode !== 'playing') return;
 
@@ -275,7 +208,11 @@ export default function SnakeGame({
           const nextScore = score1 + 1;
           setScore1(nextScore);
           if (!isTwoPlayers && nextScore >= targetScore) {
-            finishGame('won', `¡Nivel ${level} superado! Nivel ${Math.min(level + 1, 100)} desbloqueado`, nextScore);
+            finishGame(
+              'won',
+              `¡Nivel ${level} superado! Nivel ${Math.min(level + 1, 100)} desbloqueado`,
+              nextScore
+            );
             return newS1;
           }
           setFood(getRandomFood(newS1, snake2, obstacles));
@@ -330,7 +267,6 @@ export default function SnakeGame({
     finishGame,
   ]);
 
-  // Pantalla previa: elegir solo entre los niveles desbloqueados
   if (mode === 'menu') {
     const canGoNext = level < maxUnlocked;
     return (
@@ -340,7 +276,7 @@ export default function SnakeGame({
         borderRadius: '16px',
         padding: '20px',
         textAlign: 'center',
-        boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)'
+        boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)',
       }}>
         <div style={{ fontSize: '42px', marginBottom: '6px' }}>🐍</div>
         <h2 style={{ margin: 0, color: '#0f172a' }}>Snake Neo</h2>
@@ -356,7 +292,7 @@ export default function SnakeGame({
           alignItems: 'center',
           justifyContent: 'center',
           gap: '12px',
-          marginBottom: '18px'
+          marginBottom: '18px',
         }}>
           <button
             onClick={() => setLevel((l) => Math.max(1, l - 1))}
@@ -396,7 +332,7 @@ export default function SnakeGame({
               color: '#ffffff',
               fontSize: '15px',
               fontWeight: 'bold',
-              cursor: 'pointer'
+              cursor: 'pointer',
             }}
           >
             ▶ Jugar Nivel {level} (1J)
@@ -411,7 +347,7 @@ export default function SnakeGame({
               color: '#ffffff',
               fontSize: '15px',
               fontWeight: 'bold',
-              cursor: 'pointer'
+              cursor: 'pointer',
             }}
           >
             👥 Duelo (2 Jugadores)
@@ -426,7 +362,7 @@ export default function SnakeGame({
               color: '#475569',
               fontSize: '14px',
               fontWeight: 'bold',
-              cursor: 'pointer'
+              cursor: 'pointer',
             }}
           >
             ← Volver al catálogo
@@ -437,23 +373,34 @@ export default function SnakeGame({
   }
 
   return (
-    <div style={{
-      backgroundColor: '#ffffff',
-      border: '1px solid #bae6fd',
-      borderRadius: '16px',
-      padding: '12px',
-      textAlign: 'center',
-      touchAction: 'none',
-      userSelect: 'none'
-    }}>
-      {/* Barra superior del juego */}
+    <div
+      ref={containerRef}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
+      style={{
+        backgroundColor: '#ffffff',
+        border: '1px solid #bae6fd',
+        borderRadius: '16px',
+        padding: '14px',
+        textAlign: 'center',
+        touchAction: 'none',
+        userSelect: 'none',
+        minHeight: '72vh',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+      }}
+    >
+      {/* Barra superior */}
       <div style={{
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: '8px',
+        marginBottom: '10px',
         fontSize: '13px',
-        fontWeight: 'bold'
+        fontWeight: 'bold',
       }}>
         <button
           onClick={() => setMode('menu')}
@@ -462,7 +409,7 @@ export default function SnakeGame({
             backgroundColor: '#f8fafc',
             borderRadius: '8px',
             padding: '6px 10px',
-            cursor: 'pointer'
+            cursor: 'pointer',
           }}
         >
           ← Salir
@@ -480,38 +427,26 @@ export default function SnakeGame({
         )}
       </div>
 
-      {/* Trackpad de Jugador 2 */}
+      {/* Indicador sutil arriba para J2 en modo duelo */}
       {isTwoPlayers && mode === 'playing' && (
-        <div style={{ marginBottom: '10px' }}>
-          <Trackpad
-            label="TRACKPAD J2"
-            color="#9333ea"
-            bg="#f3e8ff"
-            border="#d8b4fe"
-            rotated={true}
-            onDirection={setDir2Safe}
-          />
+        <div style={{ fontSize: '11px', color: '#9333ea', fontWeight: 'bold', marginBottom: '6px', transform: 'rotate(180deg)' }}>
+          Desliza aquí (Jugador 2)
         </div>
       )}
 
-      {/* Tablero */}
-      <div
-        onTouchStart={handleBoardTouchStart}
-        onTouchEnd={handleBoardTouchEnd}
-        style={{
-          display: 'grid',
-          gridTemplateColumns: `repeat(${GRID_SIZE}, 1fr)`,
-          width: '100%',
-          maxWidth: '340px',
-          aspectRatio: '1 / 1',
-          margin: '0 auto',
-          backgroundColor: '#0f172a',
-          borderRadius: '10px',
-          overflow: 'hidden',
-          border: '2px solid #0284c7',
-          touchAction: 'none'
-        }}
-      >
+      {/* Tablero limpio y grande */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: `repeat(${GRID_SIZE}, 1fr)`,
+        width: '100%',
+        maxWidth: '380px',
+        aspectRatio: '1 / 1',
+        margin: '0 auto',
+        backgroundColor: '#0f172a',
+        borderRadius: '12px',
+        overflow: 'hidden',
+        border: '2px solid #0284c7',
+      }}>
         {Array.from({ length: GRID_SIZE * GRID_SIZE }).map((_, idx) => {
           const x = idx % GRID_SIZE;
           const y = Math.floor(idx / GRID_SIZE);
@@ -532,24 +467,20 @@ export default function SnakeGame({
               style={{
                 backgroundColor: bg,
                 border: '1px solid rgba(255,255,255,0.03)',
-                borderRadius: isFood ? '50%' : '2px'
+                borderRadius: isFood ? '50%' : '2px',
               }}
             />
           );
         })}
       </div>
 
-      {/* Trackpad de Jugador 1 */}
+      {/* Guía mínima abajo */}
       {mode === 'playing' && (
-        <div style={{ marginTop: '12px' }}>
-          <Trackpad
-            label={isTwoPlayers ? 'TRACKPAD J1' : 'DESLIZA AQUÍ'}
-            color="#16a34a"
-            bg="#dcfce7"
-            border="#86efac"
-            onDirection={setDir1Safe}
-          />
-        </div>
+        <p style={{ fontSize: '12px', color: '#64748b', margin: '10px 0 0' }}>
+          {isTwoPlayers
+            ? 'Desliza en tu mitad de la pantalla (J1 abajo • J2 arriba)'
+            : 'Desliza el dedo en cualquier parte para girar'}
+        </p>
       )}
 
       {/* Mensaje al terminar */}
@@ -569,7 +500,7 @@ export default function SnakeGame({
                   backgroundColor: '#16a34a',
                   color: '#fff',
                   fontWeight: 'bold',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
                 }}
               >
                 Siguiente Nivel ({level + 1}) →
@@ -584,7 +515,7 @@ export default function SnakeGame({
                   backgroundColor: '#0284c7',
                   color: '#fff',
                   fontWeight: 'bold',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
                 }}
               >
                 🔄 Reintentar
