@@ -4,9 +4,9 @@ const COLS = 9;
 const ROWS = 10;
 
 const DIFF_CFG = {
-  easy: { speedMult: 0.75, lives: 4 },
-  normal: { speedMult: 1.0, lives: 3 },
-  hard: { speedMult: 1.35, lives: 2 },
+  easy: { speedMult: 0.78, lives: 4, turboChance: 0.1 },
+  normal: { speedMult: 1.05, lives: 3, turboChance: 0.25 },
+  hard: { speedMult: 1.42, lives: 2, turboChance: 0.45 },
 };
 
 const CAR_PALETTES = [
@@ -17,29 +17,48 @@ const CAR_PALETTES = [
   ['#d8b4fe', '#a855f7', '#581c87'],
 ];
 
-const createCars = (level, speedMult) => {
+const randomCarSpeed = (baseSpeed, speedMult, turboChance) => {
+  const isTurbo = Math.random() < turboChance;
+  const variance = 0.75 + Math.random() * 0.65;
+  return baseSpeed * speedMult * variance * (isTurbo ? 1.45 : 1);
+};
+
+const createCars = (level, cfg) => {
   const lanes = [
-    { row: 1, dir: 1, baseSpeed: 0.028 },
-    { row: 2, dir: -1, baseSpeed: 0.036 },
-    { row: 3, dir: 1, baseSpeed: 0.032 },
-    { row: 5, dir: -1, baseSpeed: 0.04 },
-    { row: 6, dir: 1, baseSpeed: 0.03 },
-    { row: 7, dir: -1, baseSpeed: 0.035 },
-    { row: 8, dir: 1, baseSpeed: 0.025 },
+    { row: 1, dir: 1, baseSpeed: 0.032 },
+    { row: 2, dir: -1, baseSpeed: 0.041 },
+    { row: 3, dir: 1, baseSpeed: 0.036 },
+    { row: 5, dir: -1, baseSpeed: 0.044 },
+    { row: 6, dir: 1, baseSpeed: 0.034 },
+    { row: 7, dir: -1, baseSpeed: 0.039 },
+    { row: 8, dir: 1, baseSpeed: 0.029 },
   ];
 
   const cars = [];
   lanes.forEach((lane, idx) => {
-    const count = 2 + (level > 10 && idx % 2 === 0 ? 1 : 0);
-    const speed = (lane.baseSpeed + Math.min(0.035, level * 0.0007)) * speedMult;
+    const extra = level >= 8 && idx % 2 === 0 ? 1 : 0;
+    const count = Math.min(3, 2 + extra);
+    const levelBoost = Math.min(0.038, level * 0.0008);
+    let cursor = Math.random() * COLS;
+
     for (let i = 0; i < count; i++) {
+      // Espaciado irregular para romper el patrón predecible
+      const gap = 2.1 + Math.random() * 2.4;
+      cursor = (cursor + gap) % COLS;
+      const isTurbo = Math.random() < cfg.turboChance;
+      const speed = (lane.baseSpeed + levelBoost) * cfg.speedMult * (0.8 + Math.random() * 0.5) * (isTurbo ? 1.38 : 1);
+
       cars.push({
         id: `${lane.row}-${i}`,
         row: lane.row,
-        x: (i * (COLS / count) + level * 0.7) % COLS,
-        dir: lane.dir,
+        x: cursor,
+        dir: Math.random() < 0.15 ? -lane.dir : lane.dir,
+        baseSpeed: lane.baseSpeed + levelBoost,
         speed,
-        palette: CAR_PALETTES[(idx + i) % CAR_PALETTES.length],
+        turbo: isTurbo,
+        palette: isTurbo
+          ? ['#fef08a', '#f59e0b', '#78350f']
+          : CAR_PALETTES[(idx + i) % CAR_PALETTES.length],
       });
     }
   });
@@ -80,7 +99,7 @@ export default function RoadHopperGame({
     const safeLevel = Math.min(selectedLvl, maxUnlocked, 100);
     setLevel(safeLevel);
     setFrog({ x: 4, y: 9 });
-    setCars(createCars(safeLevel, cfg.speedMult));
+    setCars(createCars(safeLevel, cfg));
     setLives(cfg.lives);
     setMode('playing');
   };
@@ -98,20 +117,41 @@ export default function RoadHopperGame({
     [mode, lives, finishGame]
   );
 
+  // Movimiento con cambios de velocidad y reaparición impredecible
   useEffect(() => {
     if (mode !== 'playing') return;
     const timer = setInterval(() => {
       setCars((prevCars) =>
         prevCars.map((c) => {
           let nx = c.x + c.dir * c.speed;
-          if (nx > COLS) nx = -1;
-          if (nx < -1) nx = COLS;
-          return { ...c, x: nx };
+          let nextSpeed = c.speed;
+          let nextTurbo = c.turbo;
+
+          if (nx > COLS + 0.8) {
+            nx = -1 - Math.random() * 1.4;
+            nextSpeed = randomCarSpeed(c.baseSpeed, cfg.speedMult, cfg.turboChance);
+            nextTurbo = nextSpeed > c.baseSpeed * cfg.speedMult * 1.28;
+          } else if (nx < -1.8) {
+            nx = COLS + Math.random() * 1.4;
+            nextSpeed = randomCarSpeed(c.baseSpeed, cfg.speedMult, cfg.turboChance);
+            nextTurbo = nextSpeed > c.baseSpeed * cfg.speedMult * 1.28;
+          } else if (Math.random() < 0.008) {
+            // Pequeño cambio de ritmo aleatorio en pleno carril
+            nextSpeed = randomCarSpeed(c.baseSpeed, cfg.speedMult, cfg.turboChance);
+          }
+
+          return {
+            ...c,
+            x: nx,
+            speed: nextSpeed,
+            turbo: nextTurbo,
+            palette: nextTurbo ? ['#fef08a', '#f59e0b', '#78350f'] : c.palette,
+          };
         })
       );
     }, 30);
     return () => clearInterval(timer);
-  }, [mode]);
+  }, [mode, cfg.speedMult, cfg.turboChance]);
 
   useEffect(() => {
     if (mode !== 'playing') return;
@@ -224,7 +264,6 @@ export default function RoadHopperGame({
           );
         })}
 
-        {/* Autos 3D con techo y sombra */}
         {cars.map((c) => (
           <div
             key={c.id}
@@ -236,7 +275,9 @@ export default function RoadHopperGame({
               height: `${100 / ROWS - 2.4}%`,
               background: `linear-gradient(180deg, ${c.palette[0]} 0%, ${c.palette[1]} 45%, ${c.palette[2]} 100%)`,
               borderRadius: '7px',
-              boxShadow: '0 4px 6px rgba(0,0,0,0.55), inset 0 2px 3px rgba(255,255,255,0.45)',
+              boxShadow: c.turbo
+                ? '0 0 10px rgba(250,204,21,0.75), 0 4px 6px rgba(0,0,0,0.55)'
+                : '0 4px 6px rgba(0,0,0,0.55), inset 0 2px 3px rgba(255,255,255,0.45)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -249,7 +290,6 @@ export default function RoadHopperGame({
           </div>
         ))}
 
-        {/* Rana 3D */}
         <div
           style={{
             position: 'absolute',
@@ -275,7 +315,7 @@ export default function RoadHopperGame({
         </div>
       </div>
 
-      {mode === 'playing' && <p style={hintStyle}>Desliza en cualquier dirección para saltar</p>}
+      {mode === 'playing' && <p style={hintStyle}>Desliza en cualquier dirección • ¡Cuidado con los autos turbo amarillos!</p>}
 
       {(mode === 'won' || mode === 'gameover') && (
         <div style={overlayStyle}>
