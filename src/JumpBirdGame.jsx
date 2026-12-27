@@ -21,7 +21,7 @@ export default function JumpBirdGame({
   const cfg = DIFF_CFG[difficulty] || DIFF_CFG.normal;
   const maxUnlocked = stats.maxLevel || 1;
 
-  const [mode, setMode] = useState('menu'); // 'menu' | 'playing' | 'won' | 'gameover'
+  const [mode, setMode] = useState('menu');
   const [level, setLevel] = useState(maxUnlocked);
   const [passed, setPassed] = useState(0);
 
@@ -87,11 +87,9 @@ export default function JumpBirdGame({
       if (!s.running) return;
       s.frame++;
 
-      // Física del pájaro
       s.vy += cfg.gravity;
       s.birdY += s.vy;
 
-      // Generar tuberías
       if (s.frame === 1 || s.frame % spawnEvery === 0) {
         const minTop = 45;
         const maxTop = H - currentGap - 55;
@@ -99,12 +97,10 @@ export default function JumpBirdGame({
         s.pipes.push({ x: W, topH, scored: false });
       }
 
-      // Actualizar tuberías y colisiones
       for (let i = s.pipes.length - 1; i >= 0; i--) {
         const p = s.pipes[i];
         p.x -= currentSpeed;
 
-        // Colisión
         const hitX = BIRD_X + BIRD_R > p.x && BIRD_X - BIRD_R < p.x + PIPE_W;
         const hitY = s.birdY - BIRD_R < p.topH || s.birdY + BIRD_R > p.topH + currentGap;
         if (hitX && hitY) {
@@ -112,7 +108,6 @@ export default function JumpBirdGame({
           return;
         }
 
-        // Punto anotado
         if (!p.scored && p.x + PIPE_W < BIRD_X - BIRD_R) {
           p.scored = true;
           s.passed += 1;
@@ -126,20 +121,17 @@ export default function JumpBirdGame({
         if (p.x + PIPE_W < 0) s.pipes.splice(i, 1);
       }
 
-      // Techo y suelo
       if (s.birdY - BIRD_R < 0 || s.birdY + BIRD_R > H) {
         finishGame('gameover', s.passed);
         return;
       }
 
-      // Dibujo: cielo
       const grad = ctx.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, '#38bdf8');
       grad.addColorStop(1, '#bae6fd');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
 
-      // Tuberías
       s.pipes.forEach((p) => {
         ctx.fillStyle = '#16a34a';
         ctx.fillRect(p.x, 0, PIPE_W, p.topH);
@@ -149,7 +141,6 @@ export default function JumpBirdGame({
         ctx.fillRect(p.x - 3, p.topH + currentGap, PIPE_W + 6, 14);
       });
 
-      // Pájaro
       ctx.fillStyle = '#facc15';
       ctx.beginPath();
       ctx.arc(BIRD_X, s.birdY, BIRD_R, 0, Math.PI * 2);
@@ -158,7 +149,6 @@ export default function JumpBirdGame({
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Ojo y pico
       ctx.fillStyle = '#0f172a';
       ctx.beginPath();
       ctx.arc(BIRD_X + 5, s.birdY - 4, 2.5, 0, Math.PI * 2);
@@ -210,9 +200,27 @@ export default function JumpBirdGame({
   }
 
   return (
-    <div style={{ ...cardStyle, padding: '12px', touchAction: 'none', userSelect: 'none' }}>
+    <div
+      onPointerDown={flap}
+      style={{
+        ...cardStyle,
+        padding: '14px',
+        touchAction: 'none',
+        userSelect: 'none',
+        minHeight: '72vh',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+      }}
+    >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>
-        <button onClick={() => { stateRef.current.running = false; setMode('menu'); }} style={exitBtn}>← Salir</button>
+        <button
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => { stateRef.current.running = false; setMode('menu'); }}
+          style={exitBtn}
+        >
+          ← Salir
+        </button>
         <span>Nv. {level}</span>
         <span style={{ color: '#ea580c' }}>Meta: {passed}/{targetPipes}</span>
       </div>
@@ -221,45 +229,28 @@ export default function JumpBirdGame({
         ref={canvasRef}
         width={W}
         height={H}
-        onPointerDown={flap}
-        style={{ width: '100%', maxWidth: `${W}px`, borderRadius: '10px', border: '2px solid #0284c7', display: 'block', margin: '0 auto', touchAction: 'none' }}
+        style={{ width: '100%', maxWidth: `${W + 40}px`, borderRadius: '12px', border: '2px solid #0284c7', display: 'block', margin: '0 auto', touchAction: 'none' }}
       />
 
       {mode === 'playing' && (
-        <button
-          onPointerDown={flap}
-          style={{
-            marginTop: '10px',
-            width: '100%',
-            maxWidth: `${W}px`,
-            height: '82px',
-            borderRadius: '16px',
-            border: '2px dashed #fb923c',
-            backgroundColor: '#ffedd5',
-            color: '#c2410c',
-            fontSize: '16px',
-            fontWeight: 'bold',
-            cursor: 'pointer',
-            touchAction: 'manipulation'
-          }}
-        >
-          ▲ TOCA PARA SALTAR ▲
-        </button>
+        <p style={{ fontSize: '12px', color: '#64748b', margin: '10px 0 0' }}>
+          Toca en cualquier parte de la pantalla para saltar
+        </p>
       )}
 
       {(mode === 'won' || mode === 'gameover') && (
-        <div style={{ marginTop: '12px' }}>
+        <div onPointerDown={(e) => e.stopPropagation()} style={{ marginTop: '14px' }}>
           <p style={{ fontWeight: 'bold', fontSize: '15px', margin: '0 0 10px' }}>
             {mode === 'won'
-              ? `¡Nivel ${level} superado! Nivel ${Math.min(level + 1, 100)} desbloqueado`
+              ? `¡Nivel ${level} superado!`
               : `¡Chocaste! Esquivaste ${passed}/${targetPipes}`}
           </p>
           {mode === 'won' && level < 100 ? (
-            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '10px 20px' }}>
+            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 20px' }}>
               Siguiente Nivel ({level + 1}) →
             </button>
           ) : (
-            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '10px 20px' }}>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 20px' }}>
               🔄 Reintentar
             </button>
           )}
@@ -269,14 +260,7 @@ export default function JumpBirdGame({
   );
 }
 
-const cardStyle = {
-  backgroundColor: '#ffffff',
-  border: '1px solid #bae6fd',
-  borderRadius: '16px',
-  padding: '20px',
-  textAlign: 'center',
-  boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)',
-};
+const cardStyle = { backgroundColor: '#ffffff', border: '1px solid #bae6fd', borderRadius: '16px', padding: '20px', textAlign: 'center', boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)' };
 const levelBtnStyle = { width: '40px', height: '40px', borderRadius: '10px', border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer' };
 const primaryBtn = { padding: '14px', borderRadius: '12px', border: 'none', color: '#ffffff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' };
 const backBtn = { padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' };
