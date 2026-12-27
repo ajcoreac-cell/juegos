@@ -1,14 +1,22 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
 const W = 320;
-const H = 380;
-const SHIP_W = 36;
+const H = 440;
+const SHIP_W = 38;
 
 const DIFF_CFG = {
   easy: { alienSpeed: 0.45 },
   normal: { alienSpeed: 0.72 },
   hard: { alienSpeed: 1.05 },
 };
+
+const ALIEN_PALETTES = [
+  ['#86efac', '#22c55e', '#14532d'],
+  ['#bae6fd', '#0ea5e9', '#0c4a6e'],
+  ['#d8b4fe', '#a855f7', '#581c87'],
+  ['#fde68a', '#f59e0b', '#78350f'],
+  ['#fca5a5', '#ef4444', '#7f1d1d'],
+];
 
 const createAliens = (level) => {
   const rows = Math.min(5, 2 + Math.floor(level / 5));
@@ -18,9 +26,9 @@ const createAliens = (level) => {
     for (let c = 0; c < cols; c++) {
       list.push({
         x: 34 + c * 42,
-        y: 36 + r * 30,
+        y: 38 + r * 34,
         alive: true,
-        color: ['#22c55e', '#38bdf8', '#a855f7', '#f59e0b', '#ef4444'][r % 5],
+        palette: ALIEN_PALETTES[r % ALIEN_PALETTES.length],
       });
     }
   }
@@ -99,12 +107,12 @@ export default function SpaceInvadersGame({
       if (!s.running) return;
       s.frame++;
 
-      if (s.frame % 16 === 0) {
-        s.bullets.push({ x: s.shipX + SHIP_W / 2, y: H - 36 });
+      if (s.frame % 15 === 0) {
+        s.bullets.push({ x: s.shipX + SHIP_W / 2, y: H - 44 });
       }
 
       for (let i = s.bullets.length - 1; i >= 0; i--) {
-        s.bullets[i].y -= 6.5;
+        s.bullets[i].y -= 7;
         if (s.bullets[i].y < 0) s.bullets.splice(i, 1);
       }
 
@@ -114,7 +122,7 @@ export default function SpaceInvadersGame({
         if (!a.alive) return;
         aliveCount++;
         a.x += s.dir * speed;
-        if (a.x < 10 || a.x + 24 > W - 10) hitEdge = true;
+        if (a.x < 10 || a.x + 26 > W - 10) hitEdge = true;
       });
       if (hitEdge) {
         s.dir = -s.dir;
@@ -129,7 +137,7 @@ export default function SpaceInvadersGame({
         for (let j = 0; j < s.aliens.length; j++) {
           const a = s.aliens[j];
           if (!a.alive) continue;
-          if (b.x > a.x && b.x < a.x + 24 && b.y > a.y && b.y < a.y + 18) {
+          if (b.x > a.x && b.x < a.x + 26 && b.y > a.y && b.y < a.y + 20) {
             a.alive = false;
             hit = true;
             aliveCount--;
@@ -147,36 +155,70 @@ export default function SpaceInvadersGame({
         return;
       }
 
-      if (s.aliens.some((a) => a.alive && a.y + 18 >= H - 36)) {
+      if (s.aliens.some((a) => a.alive && a.y + 20 >= H - 44)) {
         finishGame('gameover', s.score);
         return;
       }
 
-      ctx.fillStyle = '#0f172a';
+      // Espacio profundo con estrellas
+      const bg = ctx.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, H * 0.72);
+      bg.addColorStop(0, '#1e1b4b');
+      bg.addColorStop(1, '#020617');
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      for (let i = 0; i < 22; i++) {
+        ctx.fillRect((i * 53) % W, (s.frame * 0.6 + i * 41) % H, 2, 2);
+      }
+
+      // Alienígenas 3D con volumen y ojos brillantes
       s.aliens.forEach((a) => {
         if (!a.alive) return;
-        ctx.fillStyle = a.color;
+        const [light, mid, dark] = a.palette;
+        const ag = ctx.createRadialGradient(a.x + 9, a.y + 6, 2, a.x + 13, a.y + 10, 16);
+        ag.addColorStop(0, light);
+        ag.addColorStop(0.55, mid);
+        ag.addColorStop(1, dark);
+        ctx.fillStyle = ag;
         ctx.beginPath();
-        ctx.roundRect(a.x, a.y, 24, 18, 4);
+        ctx.roundRect(a.x, a.y, 26, 20, [8, 8, 4, 4]);
         ctx.fill();
+
         ctx.fillStyle = '#0f172a';
-        ctx.fillRect(a.x + 5, a.y + 5, 4, 4);
-        ctx.fillRect(a.x + 15, a.y + 5, 4, 4);
+        ctx.beginPath();
+        ctx.arc(a.x + 8, a.y + 9, 2.5, 0, Math.PI * 2);
+        ctx.arc(a.x + 18, a.y + 9, 2.5, 0, Math.PI * 2);
+        ctx.fill();
       });
 
-      ctx.fillStyle = '#facc15';
+      // Láseres neón
+      ctx.fillStyle = '#fef08a';
       s.bullets.forEach((b) => {
-        ctx.fillRect(b.x - 2, b.y, 4, 10);
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 8;
+        ctx.fillRect(b.x - 2, b.y, 4, 12);
       });
+      ctx.shadowBlur = 0;
+
+      // Nave 3D con cabina y propulsor
+      const cx = s.shipX + SHIP_W / 2;
+      const sg = ctx.createLinearGradient(s.shipX, H - 44, s.shipX + SHIP_W, H - 16);
+      sg.addColorStop(0, '#bae6fd');
+      sg.addColorStop(0.5, '#0284c7');
+      sg.addColorStop(1, '#0c4a6e');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.moveTo(cx, H - 46);
+      ctx.lineTo(s.shipX + SHIP_W, H - 16);
+      ctx.lineTo(cx, H - 22);
+      ctx.lineTo(s.shipX, H - 16);
+      ctx.closePath();
+      ctx.fill();
 
       ctx.fillStyle = '#38bdf8';
       ctx.beginPath();
-      ctx.moveTo(s.shipX + SHIP_W / 2, H - 38);
-      ctx.lineTo(s.shipX + SHIP_W, H - 16);
-      ctx.lineTo(s.shipX, H - 16);
-      ctx.closePath();
+      ctx.ellipse(cx, H - 28, 4, 7, 0, 0, Math.PI * 2);
       ctx.fill();
 
       animId = requestAnimationFrame(loop);
@@ -203,82 +245,60 @@ export default function SpaceInvadersGame({
   if (mode === 'menu') {
     const canGoNext = level < maxUnlocked;
     return (
-      <div style={cardStyle}>
-        <div style={{ fontSize: '42px', marginBottom: '6px' }}>👾</div>
-        <h2 style={{ margin: 0, color: '#0f172a' }}>Space Invaders</h2>
-        <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
-          Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
-        </p>
-        <p style={{ margin: '0 0 16px', fontSize: '12px', color: '#0284c7', fontWeight: 'bold' }}>
-          🔓 Desbloqueados: {maxUnlocked} / 100
-        </p>
+      <div style={menuScreenStyle}>
+        <div style={menuCardStyle}>
+          <div style={{ fontSize: '48px', marginBottom: '6px' }}>👾</div>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Space Invaders</h2>
+          <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
+            Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
+          </p>
+          <p style={{ margin: '0 0 16px', fontSize: '12px', color: '#0284c7', fontWeight: 'bold' }}>
+            🔓 Desbloqueados: {maxUnlocked} / 100
+          </p>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '18px' }}>
-          <button onClick={() => setLevel((l) => Math.max(1, l - 1))} disabled={level <= 1} style={{ ...levelBtnStyle, opacity: level <= 1 ? 0.4 : 1 }}>-</button>
-          <span style={{ fontWeight: 'bold', fontSize: '16px', minWidth: '110px' }}>Nivel {level} / 100</span>
-          <button onClick={() => setLevel((l) => Math.min(maxUnlocked, l + 1))} disabled={!canGoNext} style={{ ...levelBtnStyle, opacity: !canGoNext ? 0.4 : 1 }}>
-            {canGoNext ? '+' : '🔒'}
-          </button>
-        </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '18px' }}>
+            <button onClick={() => setLevel((l) => Math.max(1, l - 1))} disabled={level <= 1} style={{ ...levelBtnStyle, opacity: level <= 1 ? 0.4 : 1 }}>-</button>
+            <span style={{ fontWeight: 'bold', fontSize: '16px', minWidth: '110px' }}>Nivel {level} / 100</span>
+            <button onClick={() => setLevel((l) => Math.min(maxUnlocked, l + 1))} disabled={!canGoNext} style={{ ...levelBtnStyle, opacity: !canGoNext ? 0.4 : 1 }}>
+              {canGoNext ? '+' : '🔒'}
+            </button>
+          </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#4f46e5' }}>
-            ▶ Jugar Nivel {level}
-          </button>
-          <button onClick={onBack} style={backBtn}>← Volver al catálogo</button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#4f46e5' }}>▶ Jugar Nivel {level}</button>
+            <button onClick={onBack} style={backBtn}>← Volver al catálogo</button>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      style={{
-        ...cardStyle,
-        padding: '14px',
-        touchAction: 'none',
-        userSelect: 'none',
-        minHeight: '72vh',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>
+    <div onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} style={playScreenStyle}>
+      <div style={hudStyle}>
         <button onClick={() => { stateRef.current.running = false; setMode('menu'); }} style={exitBtn}>← Salir</button>
         <span>Nv. {level} • 👾 {aliensLeft}</span>
-        <span style={{ color: '#4f46e5' }}>{score} pts</span>
+        <span style={{ color: '#818cf8' }}>{score} pts</span>
       </div>
 
       <canvas
         ref={canvasRef}
         width={W}
         height={H}
-        style={{ width: '100%', maxWidth: `${W + 40}px`, borderRadius: '12px', border: '2px solid #6366f1', display: 'block', margin: '0 auto', touchAction: 'none' }}
+        style={{ width: 'min(96vw, 440px)', flex: 1, maxHeight: '78dvh', objectFit: 'contain', borderRadius: '16px', border: '3px solid #6366f1', boxShadow: '0 12px 30px rgba(0,0,0,0.55)', display: 'block', margin: '0 auto', touchAction: 'none' }}
       />
 
-      {mode === 'playing' && (
-        <p style={{ fontSize: '12px', color: '#64748b', margin: '10px 0 0' }}>
-          Desliza tu dedo en cualquier parte (disparo automático)
-        </p>
-      )}
+      {mode === 'playing' && <p style={hintStyle}>Desliza en cualquier parte (disparo automático)</p>}
 
       {(mode === 'won' || mode === 'gameover') && (
-        <div style={{ marginTop: '14px' }}>
-          <p style={{ fontWeight: 'bold', fontSize: '15px', margin: '0 0 10px' }}>
+        <div style={overlayStyle}>
+          <p style={{ fontWeight: 'bold', fontSize: '16px', color: '#f8fafc', margin: '0 0 8px' }}>
             {mode === 'won' ? `¡Nivel ${level} superado!` : `¡Invadieron tu base! Puntos: ${score}`}
           </p>
           {mode === 'won' && level < 100 ? (
-            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 20px' }}>
-              Siguiente Nivel ({level + 1}) →
-            </button>
+            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 22px' }}>Siguiente Nivel ({level + 1}) →</button>
           ) : (
-            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 20px' }}>
-              🔄 Reintentar
-            </button>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 22px' }}>🔄 Reintentar</button>
           )}
         </div>
       )}
@@ -286,8 +306,13 @@ export default function SpaceInvadersGame({
   );
 }
 
-const cardStyle = { backgroundColor: '#ffffff', border: '1px solid #bae6fd', borderRadius: '16px', padding: '20px', textAlign: 'center', boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)' };
+const menuScreenStyle = { flex: 1, minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'linear-gradient(180deg, #0f172a 0%, #1e293b 100%)' };
+const menuCardStyle = { width: '100%', maxWidth: '380px', backgroundColor: '#ffffff', borderRadius: '20px', padding: '24px', textAlign: 'center', boxShadow: '0 14px 36px rgba(0,0,0,0.35)' };
+const playScreenStyle = { flex: 1, width: '100%', minHeight: '100dvh', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '12px 8px 16px', backgroundColor: '#0f172a', color: '#f8fafc', touchAction: 'none', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center', gap: '8px' };
+const hudStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '14px', fontWeight: 'bold', padding: '0 6px' };
+const hintStyle = { fontSize: '12px', color: '#94a3b8', margin: 0 };
+const overlayStyle = { padding: '6px 0' };
 const levelBtnStyle = { width: '40px', height: '40px', borderRadius: '10px', border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer' };
 const primaryBtn = { padding: '14px', borderRadius: '12px', border: 'none', color: '#ffffff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' };
 const backBtn = { padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' };
-const exitBtn = { border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', borderRadius: '8px', padding: '6px 10px', cursor: 'pointer' };
+const exitBtn = { border: '1px solid #334155', backgroundColor: '#1e293b', color: '#f8fafc', borderRadius: '8px', padding: '6px 12px', fontWeight: 'bold', cursor: 'pointer' };
