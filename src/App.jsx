@@ -13,6 +13,12 @@ import SpaceInvadersGame from './SpaceInvadersGame';
 import AsteroidsGame from './AsteroidsGame';
 import StarForceGame from './StarForceGame';
 import DinoRunGame from './DinoRunGame';
+import TankBattleGame from './TankBattleGame';
+import MeteorDodgeGame from './MeteorDodgeGame';
+import ArcheryGame from './ArcheryGame';
+import CopterCaveGame from './CopterCaveGame';
+import FruitSliceGame from './FruitSliceGame';
+import BombMazeGame from './BombMazeGame';
 
 const CATEGORIES = ['Todos', '2 Jugadores', 'Arcade', 'Puzzle', 'Acción', 'Mesa', 'Clásicos'];
 
@@ -40,12 +46,12 @@ const GAMES = [
   { id: 'asteroids', title: 'Asteroids', category: 'Acción', description: 'Destruye rocas en el espacio.', icon: '☄️', iconBg: '#f1f5f9', totalLevels: 100, unlocked: true },
   { id: 'galaga', title: 'Star Force', category: 'Acción', description: 'Combate aéreo vertical.', icon: '🚀', iconBg: '#dbeafe', totalLevels: 100, unlocked: true },
   { id: 'dino', title: 'Dino Run', category: 'Acción', description: 'Corre y salta en el desierto.', icon: '🦖', iconBg: '#dcfce7', totalLevels: 100, unlocked: true },
-  { id: 'tanks', title: 'Tank Battle', category: 'Acción', description: 'Defiende tu base o duelo de tanques.', icon: '🛡️', iconBg: '#e2e8f0', totalLevels: 100, unlocked: false, multiplayer: true },
-  { id: 'dodge', title: 'Meteor Dodge', category: 'Acción', description: 'Sobrevive a la lluvia de meteoros.', icon: '🔥', iconBg: '#ffedd5', totalLevels: 100, unlocked: false },
-  { id: 'archery', title: 'Tiro al Blanco', category: 'Acción', description: 'Puntería con objetivos móviles.', icon: '🎯', iconBg: '#fee2e2', totalLevels: 100, unlocked: false, multiplayer: true },
-  { id: 'helicopter', title: 'Copter Cave', category: 'Acción', description: 'Vuela por cuevas estrechas.', icon: '🚁', iconBg: '#cffafe', totalLevels: 100, unlocked: false },
-  { id: 'ninja', title: 'Fruit Slice', category: 'Acción', description: 'Corta objetivos en el aire.', icon: '🍉', iconBg: '#fce7f3', totalLevels: 100, unlocked: false },
-  { id: 'bomber', title: 'Bomb Maze', category: 'Acción', description: 'Abre camino con bombas.', icon: '💥', iconBg: '#fef9c3', totalLevels: 100, unlocked: false, multiplayer: true },
+  { id: 'tanks', title: 'Tank Battle', category: 'Acción', description: 'Defiende tu base o duelo de tanques.', icon: '🛡️', iconBg: '#e2e8f0', totalLevels: 100, unlocked: true, multiplayer: true },
+  { id: 'dodge', title: 'Meteor Dodge', category: 'Acción', description: 'Sobrevive a la lluvia de meteoros.', icon: '🔥', iconBg: '#ffedd5', totalLevels: 100, unlocked: true },
+  { id: 'archery', title: 'Tiro al Blanco', category: 'Acción', description: 'Puntería con objetivos móviles.', icon: '🎯', iconBg: '#fee2e2', totalLevels: 100, unlocked: true, multiplayer: true },
+  { id: 'helicopter', title: 'Copter Cave', category: 'Acción', description: 'Vuela por cuevas estrechas.', icon: '🚁', iconBg: '#cffafe', totalLevels: 100, unlocked: true },
+  { id: 'ninja', title: 'Fruit Slice', category: 'Acción', description: 'Corta objetivos en el aire.', icon: '🍉', iconBg: '#fce7f3', totalLevels: 100, unlocked: true },
+  { id: 'bomber', title: 'Bomb Maze', category: 'Acción', description: 'Abre camino con bombas.', icon: '💥', iconBg: '#fef9c3', totalLevels: 100, unlocked: true, multiplayer: true },
 
   // PUZZLE Y LÓGICA (10)
   { id: 'tetris', title: 'Tetris Classic', category: 'Puzzle', description: 'Encaja bloques y limpia líneas.', icon: '🟦', iconBg: '#cffafe', totalLevels: 100, unlocked: false },
@@ -188,6 +194,12 @@ export default function App() {
       case 'asteroids': return <AsteroidsGame {...commonProps} />;
       case 'galaga': return <StarForceGame {...commonProps} />;
       case 'dino': return <DinoRunGame {...commonProps} />;
+      case 'tanks': return <TankBattleGame {...commonProps} />;
+      case 'dodge': return <MeteorDodgeGame {...commonProps} />;
+      case 'archery': return <ArcheryGame {...commonProps} />;
+      case 'helicopter': return <CopterCaveGame {...commonProps} />;
+      case 'ninja': return <FruitSliceGame {...commonProps} />;
+      case 'bomber': return <BombMazeGame {...commonProps} />;
       default: return null;
     }
   };
