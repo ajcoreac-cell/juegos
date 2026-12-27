@@ -7,9 +7,9 @@ const DINO_X = 52;
 const DINO_SIZE = 28;
 
 const DIFF_CFG = {
-  easy: { speed: 4.0, gravity: 0.56, jump: -10.8 },
-  normal: { speed: 5.0, gravity: 0.64, jump: -11.4 },
-  hard: { speed: 6.2, gravity: 0.72, jump: -11.9 },
+  easy: { speed: 4.0, gravity: 0.56, jump: -10.8, gapMult: 1.25 },
+  normal: { speed: 5.0, gravity: 0.64, jump: -11.4, gapMult: 1.0 },
+  hard: { speed: 6.2, gravity: 0.72, jump: -11.9, gapMult: 0.88 },
 };
 
 export default function DinoRunGame({
@@ -84,7 +84,9 @@ export default function DinoRunGame({
     let animId;
 
     const speed = cfg.speed + Math.min(2.6, (level - 1) * 0.03);
-    const minSpawn = Math.max(48, Math.floor(90 - level * 0.4));
+    // Distancia mínima calculada según la velocidad para asegurar tiempo de caída y salto
+    const minSpawn = Math.max(150, Math.floor(speed * 36 * cfg.gapMult));
+    const randomExtra = 95;
 
     const loop = () => {
       const s = stateRef.current;
@@ -107,11 +109,16 @@ export default function DinoRunGame({
         s.onGround = true;
       }
 
-      // Generar cactus
+      // Generar cactus con separación justa
       const last = s.cacti[s.cacti.length - 1];
-      if (!last || W - last.x > minSpawn + Math.random() * 110) {
-        const h = 24 + Math.random() * 18;
-        s.cacti.push({ x: W + 20, w: 16, h });
+      if (!last || W - last.x > last.nextGap) {
+        const h = 24 + Math.random() * 16;
+        s.cacti.push({
+          x: W + 20,
+          w: 16,
+          h,
+          nextGap: minSpawn + Math.random() * randomExtra,
+        });
       }
 
       // Mover cactus y detectar choque
@@ -119,7 +126,7 @@ export default function DinoRunGame({
         const c = s.cacti[i];
         c.x -= speed;
 
-        const hitX = DINO_X + DINO_SIZE - 5 > c.x && DINO_X + 5 < c.x + c.w;
+        const hitX = DINO_X + DINO_SIZE - 6 > c.x && DINO_X + 6 < c.x + c.w;
         const hitY = s.dinoY + DINO_SIZE - 4 > GROUND_Y - c.h;
         if (hitX && hitY) {
           finishGame('gameover', s.dist);
