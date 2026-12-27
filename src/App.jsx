@@ -194,70 +194,73 @@ export default function App() {
 
   return (
     <div style={{
-      minHeight: '100vh',
-      backgroundColor: '#e0f2fe',
+      minHeight: '100dvh',
+      backgroundColor: activeGameId ? '#0f172a' : '#e0f2fe',
       color: '#0f172a',
-      fontFamily: 'sans-serif'
+      fontFamily: 'sans-serif',
+      overflowX: 'hidden'
     }}>
-      {/* Encabezado */}
-      <header style={{
-        position: 'sticky',
-        top: 0,
-        zIndex: 30,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        backgroundColor: '#ffffff',
-        padding: '12px 16px',
-        boxShadow: '0 2px 6px rgba(0, 0, 0, 0.08)'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button
-            onClick={() => setMenuOpen(true)}
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '8px',
-              border: '1px solid #bae6fd',
-              backgroundColor: '#f0f9ff',
-              fontSize: '20px',
-              color: '#0284c7',
-              cursor: 'pointer'
-            }}
-          >
-            ≡
-          </button>
-
-          <div>
-            <h1 style={{ margin: 0, fontSize: '20px', lineHeight: 1 }}>
-              Retro<span style={{ color: '#0284c7' }}>Box</span>
-            </h1>
-            <span style={{ fontSize: '11px', color: '#64748b' }}>
-              {GAMES.length} juegos • 100 niveles • 3 dificultades
-            </span>
-          </div>
-        </div>
-
-        <div style={{
+      {/* Encabezado: solo visible en el catálogo para dar 100% de pantalla al juego */}
+      {!activeGameId && (
+        <header style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 30,
           display: 'flex',
           alignItems: 'center',
-          gap: '8px',
-          backgroundColor: '#f0f9ff',
-          border: '1px solid #bae6fd',
-          padding: '6px 12px',
-          borderRadius: '999px'
+          justifyContent: 'space-between',
+          backgroundColor: '#ffffff',
+          padding: '12px 16px',
+          boxShadow: '0 2px 6px rgba(0, 0, 0, 0.08)'
         }}>
-          <span>🏆</span>
-          <div style={{ textAlign: 'right', lineHeight: 1.1 }}>
-            <div style={{ fontSize: '9px', color: '#64748b', textTransform: 'uppercase', fontWeight: 'bold' }}>
-              Global
-            </div>
-            <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#0369a1' }}>
-              {globalScore}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <button
+              onClick={() => setMenuOpen(true)}
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '8px',
+                border: '1px solid #bae6fd',
+                backgroundColor: '#f0f9ff',
+                fontSize: '20px',
+                color: '#0284c7',
+                cursor: 'pointer'
+              }}
+            >
+              ≡
+            </button>
+
+            <div>
+              <h1 style={{ margin: 0, fontSize: '20px', lineHeight: 1 }}>
+                Retro<span style={{ color: '#0284c7' }}>Box</span>
+              </h1>
+              <span style={{ fontSize: '11px', color: '#64748b' }}>
+                {GAMES.length} juegos • 100 niveles • 3 dificultades
+              </span>
             </div>
           </div>
-        </div>
-      </header>
+
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            backgroundColor: '#f0f9ff',
+            border: '1px solid #bae6fd',
+            padding: '6px 12px',
+            borderRadius: '999px'
+          }}>
+            <span>🏆</span>
+            <div style={{ textAlign: 'right', lineHeight: 1.1 }}>
+              <div style={{ fontSize: '9px', color: '#64748b', textTransform: 'uppercase', fontWeight: 'bold' }}>
+                Global
+              </div>
+              <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#0369a1' }}>
+                {globalScore}
+              </div>
+            </div>
+          </div>
+        </header>
+      )}
 
       {/* Fondo oscuro cuando el menú está abierto */}
       {menuOpen && (
@@ -364,8 +367,20 @@ export default function App() {
         </nav>
       </aside>
 
-      {/* Contenido principal */}
-      <main style={{ padding: '16px', maxWidth: '480px', margin: '0 auto' }}>
+      {/* Contenido principal: pantalla completa al jugar */}
+      <main style={activeGameId ? {
+        padding: 0,
+        margin: 0,
+        width: '100%',
+        minHeight: '100dvh',
+        display: 'flex',
+        flexDirection: 'column',
+        backgroundColor: '#0f172a',
+      } : {
+        padding: '16px',
+        maxWidth: '480px',
+        margin: '0 auto',
+      }}>
         {activeGameId ? (
           renderActiveGame()
         ) : (
