@@ -1,13 +1,19 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
 const W = 320;
-const H = 380;
+const H = 440;
 
 const DIFF_CFG = {
   easy: { spawnRate: 52, enemySpeed: 1.9, lives: 4 },
   normal: { spawnRate: 38, enemySpeed: 2.5, lives: 3 },
   hard: { spawnRate: 26, enemySpeed: 3.3, lives: 2 },
 };
+
+const ENEMY_PALETTES = [
+  ['#fca5a5', '#ef4444', '#7f1d1d'],
+  ['#fdba74', '#f97316', '#7c2d12'],
+  ['#d8b4fe', '#a855f7', '#581c87'],
+];
 
 export default function StarForceGame({
   difficulty = 'normal',
@@ -27,15 +33,10 @@ export default function StarForceGame({
   const canvasRef = useRef(null);
   const touchRef = useRef(null);
   const stateRef = useRef({
-    px: W / 2,
-    py: H - 55,
-    bullets: [],
-    enemies: [],
-    kills: 0,
-    score: 0,
-    lives: cfg.lives,
-    frame: 0,
-    running: false,
+    px: W / 2, py: H - 62,
+    bullets: [], enemies: [],
+    kills: 0, score: 0, lives: cfg.lives,
+    frame: 0, running: false,
   });
 
   const targetKills = 10 + Math.floor(level * 0.8);
@@ -57,15 +58,10 @@ export default function StarForceGame({
   const startGame = (selectedLvl = level) => {
     const safeLevel = Math.min(selectedLvl, maxUnlocked, 100);
     stateRef.current = {
-      px: W / 2,
-      py: H - 55,
-      bullets: [],
-      enemies: [],
-      kills: 0,
-      score: 0,
-      lives: cfg.lives,
-      frame: 0,
-      running: true,
+      px: W / 2, py: H - 62,
+      bullets: [], enemies: [],
+      kills: 0, score: 0, lives: cfg.lives,
+      frame: 0, running: true,
     };
     setLevel(safeLevel);
     setKills(0);
@@ -89,43 +85,38 @@ export default function StarForceGame({
       if (!s.running) return;
       s.frame++;
 
-      // Auto-disparo doble
       if (s.frame % 11 === 0) {
-        s.bullets.push({ x: s.px - 7, y: s.py - 16 });
-        s.bullets.push({ x: s.px + 7, y: s.py - 16 });
+        s.bullets.push({ x: s.px - 8, y: s.py - 16 });
+        s.bullets.push({ x: s.px + 8, y: s.py - 16 });
       }
 
-      // Generar enemigos
       if (s.frame % spawnEvery === 0) {
         s.enemies.push({
           x: 24 + Math.random() * (W - 48),
-          y: -20,
+          y: -22,
           vx: (Math.random() - 0.5) * 1.4,
           vy: speed + Math.random() * 0.8,
-          r: 14,
-          color: ['#ef4444', '#f97316', '#a855f7'][Math.floor(Math.random() * 3)],
+          r: 15,
+          palette: ENEMY_PALETTES[Math.floor(Math.random() * ENEMY_PALETTES.length)],
         });
       }
 
-      // Mover balas
       for (let i = s.bullets.length - 1; i >= 0; i--) {
-        s.bullets[i].y -= 7.5;
-        if (s.bullets[i].y < -10) s.bullets.splice(i, 1);
+        s.bullets[i].y -= 7.8;
+        if (s.bullets[i].y < -12) s.bullets.splice(i, 1);
       }
 
-      // Mover enemigos y colisiones
       for (let i = s.enemies.length - 1; i >= 0; i--) {
         const e = s.enemies[i];
         e.x += e.vx;
         e.y += e.vy;
-        if (e.x < 16 || e.x > W - 16) e.vx = -e.vx;
+        if (e.x < 18 || e.x > W - 18) e.vx = -e.vx;
 
-        if (e.y > H + 24) {
+        if (e.y > H + 26) {
           s.enemies.splice(i, 1);
           continue;
         }
 
-        // Choque con jugador
         if (Math.hypot(e.x - s.px, e.y - s.py) < e.r + 13) {
           s.enemies.splice(i, 1);
           s.lives -= 1;
@@ -137,7 +128,6 @@ export default function StarForceGame({
           continue;
         }
 
-        // Impacto de bala
         let hit = false;
         for (let j = s.bullets.length - 1; j >= 0; j--) {
           const b = s.bullets[j];
@@ -160,43 +150,56 @@ export default function StarForceGame({
         }
       }
 
-      // Dibujo
-      ctx.fillStyle = '#0f172a';
+      const bg = ctx.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, H * 0.72);
+      bg.addColorStop(0, '#0f172a');
+      bg.addColorStop(1, '#020617');
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
 
-      // Estrellas de fondo
-      ctx.fillStyle = 'rgba(255,255,255,0.4)';
-      for (let i = 0; i < 18; i++) {
-        const sy = (s.frame * 2 + i * 37) % H;
-        const sx = (i * 53) % W;
-        ctx.fillRect(sx, sy, 2, 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      for (let i = 0; i < 20; i++) {
+        ctx.fillRect((i * 53) % W, (s.frame * 2.2 + i * 37) % H, 2, 2);
       }
 
-      // Enemigos
+      // Enemigos 3D con volumen
       s.enemies.forEach((e) => {
-        ctx.fillStyle = e.color;
+        const eg = ctx.createLinearGradient(e.x, e.y - e.r, e.x, e.y + e.r);
+        eg.addColorStop(0, e.palette[0]);
+        eg.addColorStop(0.5, e.palette[1]);
+        eg.addColorStop(1, e.palette[2]);
+        ctx.fillStyle = eg;
         ctx.beginPath();
         ctx.moveTo(e.x, e.y + e.r);
         ctx.lineTo(e.x - e.r, e.y - e.r);
+        ctx.lineTo(e.x, e.y - e.r * 0.45);
         ctx.lineTo(e.x + e.r, e.y - e.r);
         ctx.closePath();
         ctx.fill();
       });
 
-      // Balas
-      ctx.fillStyle = '#38bdf8';
+      // Balas neón
+      ctx.fillStyle = '#bae6fd';
       s.bullets.forEach((b) => {
-        ctx.fillRect(b.x - 2, b.y, 4, 10);
+        ctx.fillRect(b.x - 2, b.y, 4, 11);
       });
 
-      // Nave jugador
-      ctx.fillStyle = '#22c55e';
+      // Nave jugador 3D
+      const sg = ctx.createLinearGradient(s.px - 16, s.py - 18, s.px + 16, s.py + 14);
+      sg.addColorStop(0, '#bbf7d0');
+      sg.addColorStop(0.5, '#22c55e');
+      sg.addColorStop(1, '#14532d');
+      ctx.fillStyle = sg;
       ctx.beginPath();
-      ctx.moveTo(s.px, s.py - 18);
-      ctx.lineTo(s.px + 15, s.py + 12);
-      ctx.lineTo(s.px, s.py + 6);
-      ctx.lineTo(s.px - 15, s.py + 12);
+      ctx.moveTo(s.px, s.py - 19);
+      ctx.lineTo(s.px + 16, s.py + 12);
+      ctx.lineTo(s.px, s.py + 5);
+      ctx.lineTo(s.px - 16, s.py + 12);
       ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.ellipse(s.px, s.py - 2, 4, 7, 0, 0, Math.PI * 2);
       ctx.fill();
 
       animId = requestAnimationFrame(loop);
@@ -227,58 +230,38 @@ export default function StarForceGame({
   if (mode === 'menu') {
     const canGoNext = level < maxUnlocked;
     return (
-      <div style={cardStyle}>
-        <div style={{ fontSize: '42px', marginBottom: '6px' }}>🚀</div>
-        <h2 style={{ margin: 0, color: '#0f172a' }}>Star Force</h2>
-        <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
-          Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
-        </p>
-        <p style={{ margin: '0 0 16px', fontSize: '12px', color: '#0284c7', fontWeight: 'bold' }}>
-          🔓 Desbloqueados: {maxUnlocked} / 100
-        </p>
+      <div style={menuScreenStyle}>
+        <div style={menuCardStyle}>
+          <div style={{ fontSize: '48px', marginBottom: '6px' }}>🚀</div>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Star Force</h2>
+          <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
+            Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
+          </p>
+          <p style={{ margin: '0 0 16px', fontSize: '12px', color: '#0284c7', fontWeight: 'bold' }}>
+            🔓 Desbloqueados: {maxUnlocked} / 100
+          </p>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '18px' }}>
-          <button onClick={() => setLevel((l) => Math.max(1, l - 1))} disabled={level <= 1} style={{ ...levelBtnStyle, opacity: level <= 1 ? 0.4 : 1 }}>-</button>
-          <span style={{ fontWeight: 'bold', fontSize: '16px', minWidth: '110px' }}>Nivel {level} / 100</span>
-          <button onClick={() => setLevel((l) => Math.min(maxUnlocked, l + 1))} disabled={!canGoNext} style={{ ...levelBtnStyle, opacity: !canGoNext ? 0.4 : 1 }}>
-            {canGoNext ? '+' : '🔒'}
-          </button>
-        </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '18px' }}>
+            <button onClick={() => setLevel((l) => Math.max(1, l - 1))} disabled={level <= 1} style={{ ...levelBtnStyle, opacity: level <= 1 ? 0.4 : 1 }}>-</button>
+            <span style={{ fontWeight: 'bold', fontSize: '16px', minWidth: '110px' }}>Nivel {level} / 100</span>
+            <button onClick={() => setLevel((l) => Math.min(maxUnlocked, l + 1))} disabled={!canGoNext} style={{ ...levelBtnStyle, opacity: !canGoNext ? 0.4 : 1 }}>
+              {canGoNext ? '+' : '🔒'}
+            </button>
+          </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7' }}>
-            ▶ Jugar Nivel {level}
-          </button>
-          <button onClick={onBack} style={backBtn}>← Volver al catálogo</button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7' }}>▶ Jugar Nivel {level}</button>
+            <button onClick={onBack} style={backBtn}>← Volver al catálogo</button>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      style={{
-        ...cardStyle,
-        padding: '14px',
-        touchAction: 'none',
-        userSelect: 'none',
-        minHeight: '72vh',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>
-        <button
-          onTouchStart={(e) => e.stopPropagation()}
-          onClick={() => { stateRef.current.running = false; setMode('menu'); }}
-          style={exitBtn}
-        >
-          ← Salir
-        </button>
+    <div onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} style={playScreenStyle}>
+      <div style={hudStyle}>
+        <button onTouchStart={(e) => e.stopPropagation()} onClick={() => { stateRef.current.running = false; setMode('menu'); }} style={exitBtn}>← Salir</button>
         <span>Nv. {level} • 🚀 {kills}/{targetKills}</span>
         <span>{'❤️'.repeat(Math.max(0, lives))}</span>
       </div>
@@ -287,28 +270,20 @@ export default function StarForceGame({
         ref={canvasRef}
         width={W}
         height={H}
-        style={{ width: '100%', maxWidth: `${W + 40}px`, borderRadius: '12px', border: '2px solid #0284c7', display: 'block', margin: '0 auto', touchAction: 'none' }}
+        style={{ width: 'min(96vw, 440px)', flex: 1, maxHeight: '78dvh', objectFit: 'contain', borderRadius: '16px', border: '3px solid #38bdf8', boxShadow: '0 12px 30px rgba(0,0,0,0.55)', display: 'block', margin: '0 auto', touchAction: 'none' }}
       />
 
-      {mode === 'playing' && (
-        <p style={{ fontSize: '12px', color: '#64748b', margin: '10px 0 0' }}>
-          Desliza el dedo en cualquier parte para pilotar tu nave
-        </p>
-      )}
+      {mode === 'playing' && <p style={hintStyle}>Desliza en cualquier parte para pilotar tu nave</p>}
 
       {(mode === 'won' || mode === 'gameover') && (
-        <div onTouchStart={(e) => e.stopPropagation()} style={{ marginTop: '14px' }}>
-          <p style={{ fontWeight: 'bold', fontSize: '15px', margin: '0 0 10px' }}>
+        <div onTouchStart={(e) => e.stopPropagation()} style={overlayStyle}>
+          <p style={{ fontWeight: 'bold', fontSize: '16px', color: '#f8fafc', margin: '0 0 8px' }}>
             {mode === 'won' ? `¡Nivel ${level} superado!` : `¡Derribado! Puntos: ${score}`}
           </p>
           {mode === 'won' && level < 100 ? (
-            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 20px' }}>
-              Siguiente Nivel ({level + 1}) →
-            </button>
+            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 22px' }}>Siguiente Nivel ({level + 1}) →</button>
           ) : (
-            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 20px' }}>
-              🔄 Reintentar
-            </button>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 22px' }}>🔄 Reintentar</button>
           )}
         </div>
       )}
@@ -316,8 +291,13 @@ export default function StarForceGame({
   );
 }
 
-const cardStyle = { backgroundColor: '#ffffff', border: '1px solid #bae6fd', borderRadius: '16px', padding: '20px', textAlign: 'center', boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)' };
+const menuScreenStyle = { flex: 1, minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'linear-gradient(180deg, #0f172a 0%, #1e293b 100%)' };
+const menuCardStyle = { width: '100%', maxWidth: '380px', backgroundColor: '#ffffff', borderRadius: '20px', padding: '24px', textAlign: 'center', boxShadow: '0 14px 36px rgba(0,0,0,0.35)' };
+const playScreenStyle = { flex: 1, width: '100%', minHeight: '100dvh', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '12px 8px 16px', backgroundColor: '#0f172a', color: '#f8fafc', touchAction: 'none', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center', gap: '8px' };
+const hudStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '14px', fontWeight: 'bold', padding: '0 6px' };
+const hintStyle = { fontSize: '12px', color: '#94a3b8', margin: 0 };
+const overlayStyle = { padding: '6px 0' };
 const levelBtnStyle = { width: '40px', height: '40px', borderRadius: '10px', border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer' };
 const primaryBtn = { padding: '14px', borderRadius: '12px', border: 'none', color: '#ffffff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' };
 const backBtn = { padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' };
-const exitBtn = { border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', borderRadius: '8px', padding: '6px 10px', cursor: 'pointer' };
+const exitBtn = { border: '1px solid #334155', backgroundColor: '#1e293b', color: '#f8fafc', borderRadius: '8px', padding: '6px 12px', fontWeight: 'bold', cursor: 'pointer' };
