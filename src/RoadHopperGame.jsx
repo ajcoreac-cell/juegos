@@ -1,44 +1,190 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-const COLS = 9;
-const ROWS = 10;
+const W = 320;
+const H = 260;
+const GROUND_Y = 206;
+const DINO_X = 54;
+const DINO_H = 38;
+const DINO_W = 34;
 
 const DIFF_CFG = {
-  easy: { speedMult: 0.75, lives: 4 },
-  normal: { speedMult: 1.0, lives: 3 },
-  hard: { speedMult: 1.35, lives: 2 },
+  easy: { speed: 4.0, gravity: 0.56, jump: -10.8, gapMult: 1.25 },
+  normal: { speed: 5.0, gravity: 0.64, jump: -11.4, gapMult: 1.0 },
+  hard: { speed: 6.2, gravity: 0.72, jump: -11.9, gapMult: 0.88 },
 };
 
-const createCars = (level, speedMult) => {
-  const lanes = [
-    { row: 1, dir: 1, baseSpeed: 0.028 },
-    { row: 2, dir: -1, baseSpeed: 0.036 },
-    { row: 3, dir: 1, baseSpeed: 0.032 },
-    { row: 5, dir: -1, baseSpeed: 0.04 },
-    { row: 6, dir: 1, baseSpeed: 0.03 },
-    { row: 7, dir: -1, baseSpeed: 0.035 },
-    { row: 8, dir: 1, baseSpeed: 0.025 },
-  ];
+// Dibuja un cactus estilo 3D con brazos, degradado cilíndrico y sombra
+function drawCactus3D(ctx, x, groundY, h, hasBothArms) {
+  const w = 16;
+  const topY = groundY - h;
 
-  const cars = [];
-  lanes.forEach((lane, idx) => {
-    const count = 2 + (level > 10 && idx % 2 === 0 ? 1 : 0);
-    const speed = (lane.baseSpeed + Math.min(0.035, level * 0.0007)) * speedMult;
-    for (let i = 0; i < count; i++) {
-      cars.push({
-        id: `${lane.row}-${i}`,
-        row: lane.row,
-        x: (i * (COLS / count) + (level * 0.7)) % COLS,
-        dir: lane.dir,
-        speed,
-        color: ['#ef4444', '#f97316', '#3b82f6', '#eab308', '#a855f7'][(idx + i) % 5],
-      });
-    }
-  });
-  return cars;
-};
+  // Sombra en el suelo
+  ctx.fillStyle = 'rgba(120, 53, 15, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(x + w / 2 + 5, groundY + 4, w * 0.9, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-export default function RoadHopperGame({
+  const drawCyl = (cx, cy, cw, ch, r) => {
+    const grad = ctx.createLinearGradient(cx, cy, cx + cw, cy);
+    grad.addColorStop(0, '#14532d');
+    grad.addColorStop(0.32, '#4ade80');
+    grad.addColorStop(0.62, '#16a34a');
+    grad.addColorStop(1, '#052e16');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(cx, cy, cw, ch, r);
+    ctx.fill();
+  };
+
+  // Brazo izquierdo
+  drawCyl(x - 10, topY + h * 0.32, 12, 8, 4);
+  drawCyl(x - 10, topY + h * 0.14, 9, h * 0.24, 4);
+
+  // Brazo derecho (en cactus grandes)
+  if (hasBothArms) {
+    drawCyl(x + w - 2, topY + h * 0.42, 12, 8, 4);
+    drawCyl(x + w + 1, topY + h * 0.22, 9, h * 0.26, 4);
+  }
+
+  // Tronco principal
+  drawCyl(x, topY, w, h + 2, [8, 8, 3, 3]);
+
+  // Líneas de volumen / costillas
+  ctx.strokeStyle = 'rgba(5, 46, 22, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.35, topY + 6);
+  ctx.lineTo(x + w * 0.35, groundY);
+  ctx.moveTo(x + w * 0.68, topY + 6);
+  ctx.lineTo(x + w * 0.68, groundY);
+  ctx.stroke();
+
+  // Brillo superior
+  ctx.fillStyle = 'rgba(220, 252, 231, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(x + w * 0.36, topY + 5, 2.5, 3.5, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// Dibuja el dinosaurio estilo 3D con forma, sombreado y patas animadas
+function drawDino3D(ctx, x, y, onGround, frame) {
+  const groundY = GROUND_Y;
+  const heightAbove = Math.max(0, groundY - DINO_H - y);
+  const shadowScale = Math.max(0.35, 1 - heightAbove / 110);
+
+  // Sombra dinámica en el suelo
+  ctx.fillStyle = `rgba(120, 53, 15, ${0.32 * shadowScale})`;
+  ctx.beginPath();
+  ctx.ellipse(x + 16, groundY + 4, 20 * shadowScale, 5.5 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Animación de patas al correr
+  const stride = onGround ? Math.sin(frame * 0.38) * 5 : 4;
+
+  // Pata trasera (más oscura para dar profundidad 3D)
+  ctx.fillStyle = '#14532d';
+  ctx.beginPath();
+  ctx.roundRect(8 - stride * 0.6, 26, 7, 12, 3);
+  ctx.fill();
+
+  // Cola con volumen
+  const tailGrad = ctx.createLinearGradient(-14, 18, 12, 28);
+  tailGrad.addColorStop(0, '#14532d');
+  tailGrad.addColorStop(0.5, '#22c55e');
+  tailGrad.addColorStop(1, '#15803d');
+  ctx.fillStyle = tailGrad;
+  ctx.beginPath();
+  ctx.moveTo(8, 16);
+  ctx.quadraticCurveTo(-8, 14, -15, 22);
+  ctx.quadraticCurveTo(-4, 26, 10, 27);
+  ctx.closePath();
+  ctx.fill();
+
+  // Cuerpo redondeado con degradado 3D
+  const bodyGrad = ctx.createRadialGradient(18, 16, 2, 16, 20, 18);
+  bodyGrad.addColorStop(0, '#86efac');
+  bodyGrad.addColorStop(0.5, '#22c55e');
+  bodyGrad.addColorStop(1, '#14532d');
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.ellipse(15, 20, 12, 11, -0.15, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Panza clara
+  ctx.fillStyle = '#dcfce7';
+  ctx.beginPath();
+  ctx.ellipse(19, 23, 6, 7, -0.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pata delantera
+  const legGrad = ctx.createLinearGradient(14, 26, 22, 38);
+  legGrad.addColorStop(0, '#4ade80');
+  legGrad.addColorStop(1, '#166534');
+  ctx.fillStyle = legGrad;
+  ctx.beginPath();
+  ctx.roundRect(14 + stride * 0.6, 26, 8, 12, 3);
+  ctx.fill();
+
+  // Bracito
+  ctx.fillStyle = '#15803d';
+  ctx.beginPath();
+  ctx.roundRect(23, 18, 7, 4, 2);
+  ctx.fill();
+
+  // Cabeza y hocico 3D
+  const headGrad = ctx.createLinearGradient(14, -2, 38, 16);
+  headGrad.addColorStop(0, '#86efac');
+  headGrad.addColorStop(0.45, '#22c55e');
+  headGrad.addColorStop(1, '#14532d');
+  ctx.fillStyle = headGrad;
+  ctx.beginPath();
+  ctx.roundRect(13, -1, 24, 15, [8, 7, 5, 6]);
+  ctx.fill();
+
+  // Mandíbula inferior
+  ctx.fillStyle = '#16a34a';
+  ctx.beginPath();
+  ctx.roundRect(19, 11, 15, 5, 2);
+  ctx.fill();
+
+  // Cresta / espinas dorsales
+  ctx.fillStyle = '#facc15';
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(11 - i * 3, 14 + i * 3);
+    ctx.lineTo(5 - i * 3, 10 + i * 3);
+    ctx.lineTo(13 - i * 3, 9 + i * 3);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Fosa nasal
+  ctx.fillStyle = '#052e16';
+  ctx.beginPath();
+  ctx.arc(33, 5, 1.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ojo con brillo
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(24, 4.5, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(25, 4.5, 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(25.8, 3.5, 0.9, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+export default function DinoRunGame({
   difficulty = 'normal',
   stats = { maxLevel: 1, record: 0, stars: 0 },
   onSaveProgress,
@@ -49,20 +195,30 @@ export default function RoadHopperGame({
 
   const [mode, setMode] = useState('menu');
   const [level, setLevel] = useState(maxUnlocked);
-  const [frog, setFrog] = useState({ x: 4, y: 9 });
-  const [cars, setCars] = useState([]);
-  const [lives, setLives] = useState(cfg.lives);
+  const [dist, setDist] = useState(0);
 
-  const touchStartRef = useRef(null);
+  const canvasRef = useRef(null);
+  const stateRef = useRef({
+    dinoY: GROUND_Y - DINO_H,
+    vy: 0,
+    onGround: true,
+    cacti: [],
+    dist: 0,
+    frame: 0,
+    running: false,
+  });
+
+  const targetDist = 400 + level * 80;
 
   const finishGame = useCallback(
-    (status, finalLives) => {
+    (status, finalDist) => {
+      stateRef.current.running = false;
       setMode(status);
       const isWin = status === 'won';
       onSaveProgress?.({
-        score: isWin ? level * 25 + finalLives * 20 : 0,
+        score: Math.floor(finalDist / 5) + (isWin ? level * 15 : 0),
         passedLevel: isWin ? level : null,
-        starsEarned: isWin ? Math.max(1, Math.min(3, finalLives)) : 0,
+        starsEarned: isWin ? 3 : 0,
       });
     },
     [level, onSaveProgress]
@@ -70,88 +226,173 @@ export default function RoadHopperGame({
 
   const startGame = (selectedLvl = level) => {
     const safeLevel = Math.min(selectedLvl, maxUnlocked, 100);
+    stateRef.current = {
+      dinoY: GROUND_Y - DINO_H,
+      vy: 0,
+      onGround: true,
+      cacti: [],
+      dist: 0,
+      frame: 0,
+      running: true,
+    };
     setLevel(safeLevel);
-    setFrog({ x: 4, y: 9 });
-    setCars(createCars(safeLevel, cfg.speedMult));
-    setLives(cfg.lives);
+    setDist(0);
     setMode('playing');
   };
 
-  const moveFrog = useCallback(
-    (dx, dy) => {
-      if (mode !== 'playing') return;
-      setFrog((prev) => {
-        const nx = Math.max(0, Math.min(COLS - 1, prev.x + dx));
-        const ny = Math.max(0, Math.min(ROWS - 1, prev.y + dy));
-        if (ny === 0) {
-          setTimeout(() => finishGame('won', lives), 40);
+  const jump = () => {
+    if (mode !== 'playing' || !stateRef.current.running) return;
+    if (stateRef.current.onGround) {
+      stateRef.current.vy = cfg.jump;
+      stateRef.current.onGround = false;
+    }
+  };
+
+  useEffect(() => {
+    if (mode !== 'playing') return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let animId;
+
+    const speed = cfg.speed + Math.min(2.6, (level - 1) * 0.03);
+    const minSpawn = Math.max(150, Math.floor(speed * 36 * cfg.gapMult));
+    const randomExtra = 95;
+
+    const loop = () => {
+      const s = stateRef.current;
+      if (!s.running) return;
+      s.frame++;
+      s.dist += speed * 0.4;
+      setDist(Math.floor(s.dist));
+
+      if (s.dist >= targetDist) {
+        finishGame('won', s.dist);
+        return;
+      }
+
+      // Gravedad y salto
+      s.vy += cfg.gravity;
+      s.dinoY += s.vy;
+      if (s.dinoY >= GROUND_Y - DINO_H) {
+        s.dinoY = GROUND_Y - DINO_H;
+        s.vy = 0;
+        s.onGround = true;
+      }
+
+      // Generar cactus con separación justa
+      const last = s.cacti[s.cacti.length - 1];
+      if (!last || W - last.x > last.nextGap) {
+        const h = 28 + Math.random() * 18;
+        s.cacti.push({
+          x: W + 24,
+          w: 16,
+          h,
+          bothArms: Math.random() > 0.4,
+          nextGap: minSpawn + Math.random() * randomExtra,
+        });
+      }
+
+      // Mover cactus y detectar choque
+      for (let i = s.cacti.length - 1; i >= 0; i--) {
+        const c = s.cacti[i];
+        c.x -= speed;
+
+        const hitX = DINO_X + DINO_W - 8 > c.x && DINO_X + 8 < c.x + c.w;
+        const hitY = s.dinoY + DINO_H - 6 > GROUND_Y - c.h;
+        if (hitX && hitY) {
+          finishGame('gameover', s.dist);
+          return;
         }
-        return { x: nx, y: ny };
+
+        if (c.x + c.w < -24) s.cacti.splice(i, 1);
+      }
+
+      // 1. Cielo con degradado de atardecer/desierto
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+      skyGrad.addColorStop(0, '#38bdf8');
+      skyGrad.addColorStop(0.55, '#bae6fd');
+      skyGrad.addColorStop(1, '#fef3c7');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, W, GROUND_Y);
+
+      // Sol resplandeciente 3D
+      const sunGrad = ctx.createRadialGradient(255, 52, 4, 255, 52, 34);
+      sunGrad.addColorStop(0, '#fef9c3');
+      sunGrad.addColorStop(0.5, '#fde047');
+      sunGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = sunGrad;
+      ctx.beginPath();
+      ctx.arc(255, 52, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Nubes suaves con parallax
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      for (let i = 0; i < 3; i++) {
+        const cx = (W + 80 - ((s.frame * 0.4 + i * 130) % (W + 120)));
+        const cy = 40 + (i % 2) * 24;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+        ctx.arc(cx + 14, cy - 4, 16, 0, Math.PI * 2);
+        ctx.arc(cx + 28, cy + 2, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Dunas lejanas (profundidad)
+      const duneShift = (s.frame * speed * 0.12) % W;
+      ctx.fillStyle = '#fcd34d';
+      ctx.beginPath();
+      ctx.moveTo(0, GROUND_Y);
+      for (let x = 0; x <= W; x += 20) {
+        ctx.lineTo(x, GROUND_Y - 18 - Math.sin((x + duneShift) * 0.025) * 14);
+      }
+      ctx.lineTo(W, GROUND_Y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Suelo 3D con degradado y marcas de velocidad
+      const groundGrad = ctx.createLinearGradient(0, GROUND_Y, 0, H);
+      groundGrad.addColorStop(0, '#f59e0b');
+      groundGrad.addColorStop(0.22, '#d97706');
+      groundGrad.addColorStop(1, '#78350f');
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+
+      // Línea de horizonte iluminada
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(0, GROUND_Y, W, 3);
+
+      // Piedritas en la arena para sensación de velocidad
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.35)';
+      for (let i = 0; i < 8; i++) {
+        const px = W - ((s.frame * speed + i * 52) % (W + 20));
+        const py = GROUND_Y + 14 + (i % 3) * 11;
+        ctx.beginPath();
+        ctx.ellipse(px, py, 6 + (i % 2) * 3, 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Cactus 3D
+      s.cacti.forEach((c) => {
+        drawCactus3D(ctx, c.x, GROUND_Y, c.h, c.bothArms);
       });
-    },
-    [mode, lives, finishGame]
-  );
 
-  useEffect(() => {
-    if (mode !== 'playing') return;
-    const timer = setInterval(() => {
-      setCars((prevCars) =>
-        prevCars.map((c) => {
-          let nx = c.x + c.dir * c.speed;
-          if (nx > COLS) nx = -1;
-          if (nx < -1) nx = COLS;
-          return { ...c, x: nx };
-        })
-      );
-    }, 30);
-    return () => clearInterval(timer);
-  }, [mode]);
+      // Dinosaurio 3D
+      drawDino3D(ctx, DINO_X, s.dinoY, s.onGround, s.frame);
 
-  useEffect(() => {
-    if (mode !== 'playing') return;
-    const hit = cars.some((c) => c.row === frog.y && Math.abs(c.x - frog.x) < 0.72);
-    if (hit) {
-      const nextLives = lives - 1;
-      setLives(nextLives);
-      if (nextLives <= 0) {
-        finishGame('gameover', 0);
-      } else {
-        setFrog({ x: 4, y: 9 });
-      }
-    }
-  }, [cars, frog, mode, lives, finishGame]);
+      animId = requestAnimationFrame(loop);
+    };
 
-  const handleTouchStart = (e) => {
-    const t = e.touches[0];
-    touchStartRef.current = { x: t.clientX, y: t.clientY };
-  };
-
-  const handleTouchMove = (e) => {
-    if (!touchStartRef.current) return;
-    const t = e.touches[0];
-    const dx = t.clientX - touchStartRef.current.x;
-    const dy = t.clientY - touchStartRef.current.y;
-
-    if (Math.abs(dx) >= 24 || Math.abs(dy) >= 24) {
-      if (Math.abs(dx) > Math.abs(dy)) {
-        moveFrog(dx > 0 ? 1 : -1, 0);
-      } else {
-        moveFrog(0, dy > 0 ? 1 : -1);
-      }
-      touchStartRef.current = { x: t.clientX, y: t.clientY };
-    }
-  };
-
-  const handleTouchEnd = () => {
-    touchStartRef.current = null;
-  };
+    animId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(animId);
+  }, [mode, cfg, level, targetDist, finishGame]);
 
   if (mode === 'menu') {
     const canGoNext = level < maxUnlocked;
     return (
       <div style={cardStyle}>
-        <div style={{ fontSize: '42px', marginBottom: '6px' }}>🐸</div>
-        <h2 style={{ margin: 0, color: '#0f172a' }}>Road Hopper</h2>
+        <div style={{ fontSize: '42px', marginBottom: '6px' }}>🦖</div>
+        <h2 style={{ margin: 0, color: '#0f172a' }}>Dino Run</h2>
         <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
           Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
         </p>
@@ -179,9 +420,7 @@ export default function RoadHopperGame({
 
   return (
     <div
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
+      onPointerDown={jump}
       style={{
         ...cardStyle,
         padding: '14px',
@@ -194,92 +433,34 @@ export default function RoadHopperGame({
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>
-        <button onClick={() => setMode('menu')} style={exitBtn}>← Salir</button>
-        <span>Nv. {level}</span>
-        <span>{'❤️'.repeat(Math.max(0, lives))}</span>
-      </div>
-
-      <div style={{
-        position: 'relative',
-        width: '100%',
-        maxWidth: '370px',
-        aspectRatio: `${COLS} / ${ROWS}`,
-        margin: '0 auto',
-        borderRadius: '12px',
-        overflow: 'hidden',
-        border: '2px solid #16a34a',
-        backgroundColor: '#334155',
-      }}>
-        {Array.from({ length: ROWS }).map((_, r) => {
-          const isSafe = r === 0 || r === 4 || r === 9;
-          return (
-            <div
-              key={r}
-              style={{
-                position: 'absolute',
-                left: 0,
-                right: 0,
-                top: `${(r / ROWS) * 100}%`,
-                height: `${100 / ROWS}%`,
-                backgroundColor: r === 0 ? '#16a34a' : isSafe ? '#4ade80' : '#334155',
-                borderBottom: isSafe ? 'none' : '1px dashed rgba(255,255,255,0.2)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#fff',
-                fontSize: '10px',
-                fontWeight: 'bold',
-              }}
-            >
-              {r === 0 ? '🏁 META 🏁' : ''}
-            </div>
-          );
-        })}
-
-        {cars.map((c) => (
-          <div
-            key={c.id}
-            style={{
-              position: 'absolute',
-              left: `${(c.x / COLS) * 100}%`,
-              top: `${(c.row / ROWS) * 100 + 1.2}%`,
-              width: `${(0.85 / COLS) * 100}%`,
-              height: `${100 / ROWS - 2.4}%`,
-              backgroundColor: c.color,
-              borderRadius: '5px',
-              boxShadow: '0 2px 4px rgba(0,0,0,0.35)',
-            }}
-          />
-        ))}
-
-        <div
-          style={{
-            position: 'absolute',
-            left: `${(frog.x / COLS) * 100}%`,
-            top: `${(frog.y / ROWS) * 100}%`,
-            width: `${100 / COLS}%`,
-            height: `${100 / ROWS}%`,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '22px',
-            transition: 'left 0.08s, top 0.08s',
-          }}
+        <button
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => { stateRef.current.running = false; setMode('menu'); }}
+          style={exitBtn}
         >
-          🐸
-        </div>
+          ← Salir
+        </button>
+        <span>Nv. {level}</span>
+        <span style={{ color: '#15803d' }}>Meta: {dist}/{targetDist}m</span>
       </div>
+
+      <canvas
+        ref={canvasRef}
+        width={W}
+        height={H}
+        style={{ width: '100%', maxWidth: `${W + 40}px`, borderRadius: '12px', border: '2px solid #16a34a', display: 'block', margin: '0 auto', touchAction: 'none' }}
+      />
 
       {mode === 'playing' && (
         <p style={{ fontSize: '12px', color: '#64748b', margin: '10px 0 0' }}>
-          Desliza el dedo en cualquier dirección para saltar
+          Toca en cualquier parte de la pantalla para saltar
         </p>
       )}
 
       {(mode === 'won' || mode === 'gameover') && (
-        <div style={{ marginTop: '14px' }}>
+        <div onPointerDown={(e) => e.stopPropagation()} style={{ marginTop: '14px' }}>
           <p style={{ fontWeight: 'bold', fontSize: '15px', margin: '0 0 10px' }}>
-            {mode === 'won' ? `¡Nivel ${level} superado!` : '¡Sin vidas! Intenta de nuevo'}
+            {mode === 'won' ? `¡Nivel ${level} superado!` : `¡Chocaste! Distancia: ${dist}/${targetDist}m`}
           </p>
           {mode === 'won' && level < 100 ? (
             <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 20px' }}>
