@@ -6,6 +6,117 @@ const DIFF_CFG = {
   hard: { popMs: 480, duration: 15 },
 };
 
+// Componente visual de un Topo 3D con hocico, orejas, ojos y dientes
+function MoleSprite() {
+  return (
+    <div style={{
+      position: 'relative',
+      width: '78%',
+      height: '86%',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      pointerEvents: 'none',
+    }}>
+      {/* Orejitas */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', width: '76%', marginBottom: '-14%', zIndex: 1 }}>
+        <div style={{ width: '28%', aspectRatio: '1/1', borderRadius: '50%', background: 'radial-gradient(circle at 35% 30%, #d97706, #78350f)', border: '2px solid #451a03' }} />
+        <div style={{ width: '28%', aspectRatio: '1/1', borderRadius: '50%', background: 'radial-gradient(circle at 35% 30%, #d97706, #78350f)', border: '2px solid #451a03' }} />
+      </div>
+
+      {/* Cabeza 3D del topo */}
+      <div style={{
+        position: 'relative',
+        width: '88%',
+        height: '82%',
+        borderRadius: '50% 50% 42% 42%',
+        background: 'radial-gradient(circle at 34% 28%, #d97706 0%, #92400e 52%, #451a03 100%)',
+        boxShadow: 'inset 0 3px 6px rgba(255,255,255,0.28), 0 4px 8px rgba(0,0,0,0.5)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingTop: '10%',
+        zIndex: 2,
+      }}>
+        {/* Ojos brillantes */}
+        <div style={{ display: 'flex', gap: '26%', marginBottom: '6%' }}>
+          <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#0f172a', position: 'relative' }}>
+            <div style={{ position: 'absolute', top: '2px', left: '2px', width: '3px', height: '3px', borderRadius: '50%', backgroundColor: '#fff' }} />
+          </div>
+          <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#0f172a', position: 'relative' }}>
+            <div style={{ position: 'absolute', top: '2px', left: '2px', width: '3px', height: '3px', borderRadius: '50%', backgroundColor: '#fff' }} />
+          </div>
+        </div>
+
+        {/* Hocico claro */}
+        <div style={{
+          width: '54%',
+          height: '36%',
+          borderRadius: '50%',
+          background: 'radial-gradient(circle at 40% 35%, #fef3c7, #fde68a 60%, #d97706 100%)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'flex-start',
+          paddingTop: '4%',
+        }}>
+          {/* Nariz rosada */}
+          <div style={{
+            width: '40%',
+            height: '45%',
+            borderRadius: '50%',
+            background: 'radial-gradient(circle at 35% 30%, #f9a8d4, #db2777 65%, #831843 100%)',
+          }} />
+          {/* Dientecitos */}
+          <div style={{ display: 'flex', gap: '2px', marginTop: '2px' }}>
+            <div style={{ width: '5px', height: '6px', backgroundColor: '#ffffff', borderRadius: '0 0 2px 2px', border: '1px solid #d1d5db' }} />
+            <div style={{ width: '5px', height: '6px', backgroundColor: '#ffffff', borderRadius: '0 0 2px 2px', border: '1px solid #d1d5db' }} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Componente visual de una Bomba 3D
+function BombSprite() {
+  return (
+    <div style={{
+      position: 'relative',
+      width: '70%',
+      height: '78%',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      pointerEvents: 'none',
+    }}>
+      {/* Mecha y chispa */}
+      <div style={{
+        width: '12px',
+        height: '12px',
+        borderRadius: '50%',
+        background: 'radial-gradient(circle, #fef08a 15%, #f97316 60%, transparent 100%)',
+        boxShadow: '0 0 10px #facc15',
+        marginBottom: '-4px',
+        zIndex: 2,
+      }} />
+      <div style={{ width: '6px', height: '10px', backgroundColor: '#78350f', borderRadius: '2px', marginBottom: '-3px', zIndex: 1 }} />
+      {/* Cuerpo metálico de la bomba */}
+      <div style={{
+        width: '82%',
+        aspectRatio: '1/1',
+        borderRadius: '50%',
+        background: 'radial-gradient(circle at 32% 28%, #64748b 0%, #1e293b 48%, #020617 100%)',
+        boxShadow: '0 4px 10px rgba(0,0,0,0.65), inset 0 2px 5px rgba(255,255,255,0.28)',
+        border: '2px solid #ef4444',
+      }} />
+    </div>
+  );
+}
+
 export default function WhackGame({
   difficulty = 'normal',
   stats = { maxLevel: 1, record: 0, stars: 0 },
@@ -137,55 +248,54 @@ export default function WhackGame({
         )}
       </div>
 
-      {/* Tablero 3D de césped con agujeros profundos */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(3, 1fr)',
-        gap: '14px',
-        width: 'min(94vw, 420px)',
-        aspectRatio: '1 / 1',
-        margin: '0 auto',
-        padding: '18px',
-        background: 'linear-gradient(160deg, #4ade80 0%, #16a34a 55%, #14532d 100%)',
-        borderRadius: '24px',
-        border: '4px solid #86efac',
-        boxShadow: '0 14px 34px rgba(0,0,0,0.55), inset 0 4px 12px rgba(255,255,255,0.28)',
-        boxSizing: 'border-box',
-      }}>
-        {Array.from({ length: 9 }).map((_, idx) => {
-          const hasItem = activeIdx === idx;
-          return (
-            <button
-              key={idx}
-              onPointerDown={() => hitHole(idx)}
-              style={{
-                borderRadius: '50%',
-                border: '4px solid #78350f',
-                background: hasItem
-                  ? isBomb
-                    ? 'radial-gradient(circle at 35% 30%, #fecaca, #ef4444 55%, #7f1d1d 100%)'
-                    : 'radial-gradient(circle at 35% 30%, #fef3c7, #f59e0b 55%, #78350f 100%)'
-                  : 'radial-gradient(circle at 50% 35%, #451a03 0%, #1c0a00 85%)',
-                boxShadow: hasItem
-                  ? '0 6px 12px rgba(0,0,0,0.45), inset 0 3px 6px rgba(255,255,255,0.45)'
-                  : 'inset 0 8px 14px rgba(0,0,0,0.75)',
-                fontSize: 'clamp(34px, 11vw, 52px)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                touchAction: 'manipulation',
-                transform: hasItem ? 'scale(1.06)' : 'scale(0.98)',
-                transition: 'transform 0.08s',
-              }}
-            >
-              {hasItem ? (isBomb ? '💣' : '🐹') : ''}
-            </button>
-          );
-        })}
+      {/* Contenedor centrado que mantiene el tablero perfectamente cuadrado */}
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%' }}>
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, 1fr)',
+          gridTemplateRows: 'repeat(3, 1fr)',
+          gap: '12px',
+          width: 'min(92vw, 70dvh)',
+          height: 'min(92vw, 70dvh)',
+          flexShrink: 0,
+          padding: '16px',
+          background: 'linear-gradient(160deg, #4ade80 0%, #16a34a 55%, #14532d 100%)',
+          borderRadius: '24px',
+          border: '4px solid #86efac',
+          boxShadow: '0 14px 34px rgba(0,0,0,0.55), inset 0 4px 12px rgba(255,255,255,0.28)',
+          boxSizing: 'border-box',
+        }}>
+          {Array.from({ length: 9 }).map((_, idx) => {
+            const hasItem = activeIdx === idx;
+            return (
+              <button
+                key={idx}
+                onPointerDown={() => hitHole(idx)}
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  height: '100%',
+                  borderRadius: '50%',
+                  border: '4px solid #78350f',
+                  background: 'radial-gradient(circle at 50% 35%, #451a03 0%, #1c0a00 85%)',
+                  boxShadow: 'inset 0 8px 14px rgba(0,0,0,0.8)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                  cursor: 'pointer',
+                  touchAction: 'manipulation',
+                  padding: 0,
+                }}
+              >
+                {hasItem && (isBomb ? <BombSprite /> : <MoleSprite />)}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {mode === 'playing' && <p style={hintStyle}>Toca los topos rápido • ¡Evita las bombas 💣!</p>}
+      {mode === 'playing' && <p style={hintStyle}>Toca los topos rápido • ¡Evita las bombas!</p>}
 
       {(mode === 'won' || mode === 'gameover') && (
         <div style={overlayStyle}>
