@@ -136,8 +136,13 @@ export default function WhackGame({
   const [score1, setScore1] = useState(0);
   const [score2, setScore2] = useState(0);
 
-  const targetScore = 6 + Math.floor(level * 0.5);
-
+  const targetScore =
+  difficulty === 'easy'
+    ? 10 + Math.floor(level * 0.6)
+    : difficulty === 'normal'
+    ? 14 + Math.floor(level * 0.8)
+    : 18 + Math.floor(level * 1.0);
+  
   const finishSingle = useCallback(
     (finalScore) => {
       const isWin = finalScore >= targetScore;
