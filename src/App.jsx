@@ -7,6 +7,12 @@ import JumpBirdGame from './JumpBirdGame';
 import RoadHopperGame from './RoadHopperGame';
 import SkyJumpGame from './SkyJumpGame';
 import AirHockeyGame from './AirHockeyGame';
+import PinballGame from './PinballGame';
+import WhackGame from './WhackGame';
+import SpaceInvadersGame from './SpaceInvadersGame';
+import AsteroidsGame from './AsteroidsGame';
+import StarForceGame from './StarForceGame';
+import DinoRunGame from './DinoRunGame';
 
 const CATEGORIES = ['Todos', '2 Jugadores', 'Arcade', 'Puzzle', 'Acción', 'Mesa', 'Clásicos'];
 
@@ -26,14 +32,14 @@ const GAMES = [
   { id: 'frogger', title: 'Road Hopper', category: 'Arcade', description: 'Cruza calles y ríos sin chocar.', icon: '🐸', iconBg: '#dcfce7', totalLevels: 100, unlocked: true },
   { id: 'doodle', title: 'Sky Jump', category: 'Arcade', description: 'Salta plataformas hacia el cielo.', icon: '⬆️', iconBg: '#e0f2fe', totalLevels: 100, unlocked: true },
   { id: 'airhockey', title: 'Air Hockey', category: 'Arcade', description: 'Hockey de mesa a alta velocidad.', icon: '🏒', iconBg: '#fee2e2', totalLevels: 100, unlocked: true, multiplayer: true },
-  { id: 'pinball', title: 'Mini Pinball', category: 'Arcade', description: 'Rebotes y combos en mesa retro.', icon: '🔮', iconBg: '#f3e8ff', totalLevels: 100, unlocked: false },
-  { id: 'whack', title: 'Golpea al Topo', category: 'Arcade', description: 'Reflejos rápidos por rondas.', icon: '🔨', iconBg: '#fef3c7', totalLevels: 100, unlocked: false, multiplayer: true },
+  { id: 'pinball', title: 'Mini Pinball', category: 'Arcade', description: 'Rebotes y combos en mesa retro.', icon: '🔮', iconBg: '#f3e8ff', totalLevels: 100, unlocked: true },
+  { id: 'whack', title: 'Golpea al Topo', category: 'Arcade', description: 'Reflejos rápidos por rondas.', icon: '🔨', iconBg: '#fef3c7', totalLevels: 100, unlocked: true, multiplayer: true },
 
   // ACCIÓN Y DISPAROS (10)
-  { id: 'space', title: 'Space Invaders', category: 'Acción', description: 'Oleadas espaciales y jefes.', icon: '👾', iconBg: '#e0e7ff', totalLevels: 100, unlocked: false },
-  { id: 'asteroids', title: 'Asteroids', category: 'Acción', description: 'Destruye rocas en el espacio.', icon: '☄️', iconBg: '#f1f5f9', totalLevels: 100, unlocked: false },
-  { id: 'galaga', title: 'Star Force', category: 'Acción', description: 'Combate aéreo vertical.', icon: '🚀', iconBg: '#dbeafe', totalLevels: 100, unlocked: false },
-  { id: 'dino', title: 'Dino Run', category: 'Acción', description: 'Corre y salta en el desierto.', icon: '🦖', iconBg: '#dcfce7', totalLevels: 100, unlocked: false },
+  { id: 'space', title: 'Space Invaders', category: 'Acción', description: 'Oleadas espaciales y jefes.', icon: '👾', iconBg: '#e0e7ff', totalLevels: 100, unlocked: true },
+  { id: 'asteroids', title: 'Asteroids', category: 'Acción', description: 'Destruye rocas en el espacio.', icon: '☄️', iconBg: '#f1f5f9', totalLevels: 100, unlocked: true },
+  { id: 'galaga', title: 'Star Force', category: 'Acción', description: 'Combate aéreo vertical.', icon: '🚀', iconBg: '#dbeafe', totalLevels: 100, unlocked: true },
+  { id: 'dino', title: 'Dino Run', category: 'Acción', description: 'Corre y salta en el desierto.', icon: '🦖', iconBg: '#dcfce7', totalLevels: 100, unlocked: true },
   { id: 'tanks', title: 'Tank Battle', category: 'Acción', description: 'Defiende tu base o duelo de tanques.', icon: '🛡️', iconBg: '#e2e8f0', totalLevels: 100, unlocked: false, multiplayer: true },
   { id: 'dodge', title: 'Meteor Dodge', category: 'Acción', description: 'Sobrevive a la lluvia de meteoros.', icon: '🔥', iconBg: '#ffedd5', totalLevels: 100, unlocked: false },
   { id: 'archery', title: 'Tiro al Blanco', category: 'Acción', description: 'Puntería con objetivos móviles.', icon: '🎯', iconBg: '#fee2e2', totalLevels: 100, unlocked: false, multiplayer: true },
@@ -176,6 +182,12 @@ export default function App() {
       case 'frogger': return <RoadHopperGame {...commonProps} />;
       case 'doodle': return <SkyJumpGame {...commonProps} />;
       case 'airhockey': return <AirHockeyGame {...commonProps} />;
+      case 'pinball': return <PinballGame {...commonProps} />;
+      case 'whack': return <WhackGame {...commonProps} />;
+      case 'space': return <SpaceInvadersGame {...commonProps} />;
+      case 'asteroids': return <AsteroidsGame {...commonProps} />;
+      case 'galaga': return <StarForceGame {...commonProps} />;
+      case 'dino': return <DinoRunGame {...commonProps} />;
       default: return null;
     }
   };
