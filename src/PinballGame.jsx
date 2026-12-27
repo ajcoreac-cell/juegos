@@ -38,6 +38,7 @@ export default function PinballGame({
   const [balls, setBalls] = useState(cfg.balls);
 
   const canvasRef = useRef(null);
+  const containerRef = useRef(null);
   const stateRef = useRef({
     bx: W / 2, by: 60, vx: 2.2, vy: 1,
     leftUp: false, rightUp: false,
@@ -100,12 +101,10 @@ export default function PinballGame({
       s.bx += s.vx;
       s.by += s.vy;
 
-      // Paredes laterales y techo
       if (s.bx - BALL_R < 0) { s.bx = BALL_R; s.vx = Math.abs(s.vx) * 0.92; }
       if (s.bx + BALL_R > W) { s.bx = W - BALL_R; s.vx = -Math.abs(s.vx) * 0.92; }
       if (s.by - BALL_R < 0) { s.by = BALL_R; s.vy = Math.abs(s.vy) * 0.9; }
 
-      // Colisión con bumpers
       s.bumpers.forEach((b, idx) => {
         const dx = s.bx - b.x;
         const dy = s.by - b.y;
@@ -127,7 +126,6 @@ export default function PinballGame({
         }
       });
 
-      // Flippers (izquierdo y derecho)
       const fy = H - 46;
       const inLeft = s.bx > 42 && s.bx < 142 && s.by + BALL_R > fy - (s.leftUp ? 16 : 2) && s.by - BALL_R < fy + 16;
       const inRight = s.bx > W - 142 && s.bx < W - 42 && s.by + BALL_R > fy - (s.rightUp ? 16 : 2) && s.by - BALL_R < fy + 16;
@@ -143,7 +141,6 @@ export default function PinballGame({
         s.vx = s.rightUp ? -(2.5 + Math.random() * 2) : s.vx - 0.8;
       }
 
-      // Bola perdida abajo
       if (s.by - BALL_R > H) {
         s.balls -= 1;
         setBalls(s.balls);
@@ -157,11 +154,9 @@ export default function PinballGame({
         s.vy = 0.5;
       }
 
-      // Dibujo
       ctx.fillStyle = '#0f172a';
       ctx.fillRect(0, 0, W, H);
 
-      // Bumpers
       s.bumpers.forEach((b, idx) => {
         ctx.fillStyle = s.hitFlash === idx ? '#ffffff' : b.color;
         ctx.beginPath();
@@ -173,7 +168,6 @@ export default function PinballGame({
       });
       s.hitFlash = -1;
 
-      // Flipper izquierdo
       ctx.save();
       ctx.translate(48, fy);
       ctx.rotate(s.leftUp ? -0.45 : 0.25);
@@ -183,7 +177,6 @@ export default function PinballGame({
       ctx.fill();
       ctx.restore();
 
-      // Flipper derecho
       ctx.save();
       ctx.translate(W - 48, fy);
       ctx.rotate(s.rightUp ? 0.45 : -0.25);
@@ -193,7 +186,6 @@ export default function PinballGame({
       ctx.fill();
       ctx.restore();
 
-      // Bola
       ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
       ctx.arc(s.bx, s.by, BALL_R, 0, Math.PI * 2);
@@ -205,6 +197,20 @@ export default function PinballGame({
     animId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(animId);
   }, [mode, cfg, targetScore, finishGame]);
+
+  const updateFlippers = (e) => {
+    if (mode !== 'playing' || !containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const midX = rect.left + rect.width / 2;
+    let left = false;
+    let right = false;
+    for (let i = 0; i < e.touches.length; i++) {
+      if (e.touches[i].clientX < midX) left = true;
+      else right = true;
+    }
+    stateRef.current.leftUp = left;
+    stateRef.current.rightUp = right;
+  };
 
   if (mode === 'menu') {
     const canGoNext = level < maxUnlocked;
@@ -238,9 +244,31 @@ export default function PinballGame({
   }
 
   return (
-    <div style={{ ...cardStyle, padding: '12px', touchAction: 'none', userSelect: 'none' }}>
+    <div
+      ref={containerRef}
+      onTouchStart={updateFlippers}
+      onTouchMove={updateFlippers}
+      onTouchEnd={updateFlippers}
+      onTouchCancel={updateFlippers}
+      style={{
+        ...cardStyle,
+        padding: '14px',
+        touchAction: 'none',
+        userSelect: 'none',
+        minHeight: '72vh',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+      }}
+    >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>
-        <button onClick={() => { stateRef.current.running = false; setMode('menu'); }} style={exitBtn}>← Salir</button>
+        <button
+          onTouchStart={(e) => e.stopPropagation()}
+          onClick={() => { stateRef.current.running = false; setMode('menu'); }}
+          style={exitBtn}
+        >
+          ← Salir
+        </button>
         <span>Nv. {level} • {score}/{targetScore}</span>
         <span>{'⚪'.repeat(Math.max(0, balls))}</span>
       </div>
@@ -249,43 +277,28 @@ export default function PinballGame({
         ref={canvasRef}
         width={W}
         height={H}
-        style={{ width: '100%', maxWidth: `${W}px`, borderRadius: '12px', border: '2px solid #8b5cf6', display: 'block', margin: '0 auto' }}
+        style={{ width: '100%', maxWidth: `${W + 40}px`, borderRadius: '12px', border: '2px solid #8b5cf6', display: 'block', margin: '0 auto' }}
       />
 
       {mode === 'playing' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '10px', maxWidth: `${W}px`, marginLeft: 'auto', marginRight: 'auto' }}>
-          <button
-            onPointerDown={() => { stateRef.current.leftUp = true; }}
-            onPointerUp={() => { stateRef.current.leftUp = false; }}
-            onPointerLeave={() => { stateRef.current.leftUp = false; }}
-            style={{ ...flipperBtn, backgroundColor: '#e0f2fe', color: '#0369a1', border: '2px solid #38bdf8' }}
-          >
-            ◀ IZQ
-          </button>
-          <button
-            onPointerDown={() => { stateRef.current.rightUp = true; }}
-            onPointerUp={() => { stateRef.current.rightUp = false; }}
-            onPointerLeave={() => { stateRef.current.rightUp = false; }}
-            style={{ ...flipperBtn, backgroundColor: '#f3e8ff', color: '#7e22ce', border: '2px solid #a855f7' }}
-          >
-            DER ▶
-          </button>
-        </div>
+        <p style={{ fontSize: '12px', color: '#64748b', margin: '10px 0 0' }}>
+          Toca el lado izquierdo o derecho para activar los flippers
+        </p>
       )}
 
       {(mode === 'won' || mode === 'gameover') && (
-        <div style={{ marginTop: '12px' }}>
+        <div onTouchStart={(e) => e.stopPropagation()} style={{ marginTop: '14px' }}>
           <p style={{ fontWeight: 'bold', fontSize: '15px', margin: '0 0 10px' }}>
             {mode === 'won'
-              ? `¡Nivel ${level} superado! Nivel ${Math.min(level + 1, 100)} desbloqueado`
+              ? `¡Nivel ${level} superado!`
               : `¡Sin bolas! Puntos: ${score}/${targetScore}`}
           </p>
           {mode === 'won' && level < 100 ? (
-            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '10px 20px' }}>
+            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 20px' }}>
               Siguiente Nivel ({level + 1}) →
             </button>
           ) : (
-            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '10px 20px' }}>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 20px' }}>
               🔄 Reintentar
             </button>
           )}
@@ -295,16 +308,8 @@ export default function PinballGame({
   );
 }
 
-const cardStyle = {
-  backgroundColor: '#ffffff',
-  border: '1px solid #bae6fd',
-  borderRadius: '16px',
-  padding: '20px',
-  textAlign: 'center',
-  boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)',
-};
+const cardStyle = { backgroundColor: '#ffffff', border: '1px solid #bae6fd', borderRadius: '16px', padding: '20px', textAlign: 'center', boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)' };
 const levelBtnStyle = { width: '40px', height: '40px', borderRadius: '10px', border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer' };
 const primaryBtn = { padding: '14px', borderRadius: '12px', border: 'none', color: '#ffffff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' };
 const backBtn = { padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' };
 const exitBtn = { border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', borderRadius: '8px', padding: '6px 10px', cursor: 'pointer' };
-const flipperBtn = { height: '72px', borderRadius: '14px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', touchAction: 'manipulation' };
