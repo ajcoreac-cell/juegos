@@ -1,23 +1,21 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
 const W = 320;
-const H = 380;
-const PLAYER_R = 12;
-const PLAT_W = 58;
-const PLAT_H = 12;
+const H = 420;
+const PLAYER_R = 13;
+const PLAT_W = 60;
+const PLAT_H = 14;
 
 const DIFF_CFG = {
-  easy: { gravity: 0.30, jump: -9.6, gapMax: 64 },
-  normal: { gravity: 0.35, jump: -9.8, gapMax: 78 },
-  hard: { gravity: 0.42, jump: -10.2, gapMax: 90 },
+  easy: { gravity: 0.30, jump: -9.8, gapMax: 66 },
+  normal: { gravity: 0.35, jump: -10.1, gapMax: 80 },
+  hard: { gravity: 0.42, jump: -10.5, gapMax: 92 },
 };
 
 const createPlatforms = (level, gapMax) => {
-  const plats = [];
-  plats.push({ x: W / 2 - PLAT_W / 2, y: H - 30, vx: 0, moving: false });
-
+  const plats = [{ x: W / 2 - PLAT_W / 2, y: H - 30, vx: 0, moving: false }];
   let y = H - 30;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 11; i++) {
     y -= 42 + Math.random() * (gapMax - 42);
     const moving = level >= 3 && Math.random() < Math.min(0.65, level * 0.03);
     plats.push({
@@ -44,15 +42,10 @@ export default function SkyJumpGame({
   const [height, setHeight] = useState(0);
 
   const canvasRef = useRef(null);
-  const stateRef = useRef({
-    px: W / 2,
-    py: H - 55,
-    vy: cfg.jump,
-    plats: [],
-    height: 0,
-    running: false,
-  });
   const touchRef = useRef(null);
+  const stateRef = useRef({
+    px: W / 2, py: H - 55, vy: cfg.jump, plats: [], height: 0, running: false,
+  });
 
   const targetHeight = 600 + level * 140;
 
@@ -73,12 +66,9 @@ export default function SkyJumpGame({
   const startGame = (selectedLvl = level) => {
     const safeLevel = Math.min(selectedLvl, maxUnlocked, 100);
     stateRef.current = {
-      px: W / 2,
-      py: H - 55,
-      vy: cfg.jump,
+      px: W / 2, py: H - 55, vy: cfg.jump,
       plats: createPlatforms(safeLevel, cfg.gapMax),
-      height: 0,
-      running: true,
+      height: 0, running: true,
     };
     setLevel(safeLevel);
     setHeight(0);
@@ -98,7 +88,6 @@ export default function SkyJumpGame({
 
       s.vy += cfg.gravity;
       s.py += s.vy;
-
       if (s.px < 0) s.px = W;
       if (s.px > W) s.px = 0;
 
@@ -112,12 +101,7 @@ export default function SkyJumpGame({
       if (s.vy > 0) {
         for (let i = 0; i < s.plats.length; i++) {
           const p = s.plats[i];
-          if (
-            s.px + PLAYER_R * 0.6 >= p.x &&
-            s.px - PLAYER_R * 0.6 <= p.x + PLAT_W &&
-            s.py + PLAYER_R >= p.y &&
-            s.py + PLAYER_R <= p.y + PLAT_H + s.vy
-          ) {
+          if (s.px + PLAYER_R * 0.6 >= p.x && s.px - PLAYER_R * 0.6 <= p.x + PLAT_W && s.py + PLAYER_R >= p.y && s.py + PLAYER_R <= p.y + PLAT_H + s.vy) {
             s.vy = cfg.jump;
             break;
           }
@@ -129,15 +113,13 @@ export default function SkyJumpGame({
         s.py = H * 0.45;
         s.height += diff;
         setHeight(Math.floor(s.height));
-
         if (s.height >= targetHeight) {
           finishGame('won', s.height);
           return;
         }
-
         s.plats.forEach((p) => { p.y += diff; });
         s.plats = s.plats.filter((p) => p.y < H + 20);
-        while (s.plats.length < 10) {
+        while (s.plats.length < 11) {
           const highestY = Math.min(...s.plats.map((p) => p.y));
           const moving = level >= 3 && Math.random() < Math.min(0.65, level * 0.03);
           s.plats.push({
@@ -154,27 +136,55 @@ export default function SkyJumpGame({
         return;
       }
 
-      const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, '#0ea5e9');
-      grad.addColorStop(1, '#e0f2fe');
-      ctx.fillStyle = grad;
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#0369a1');
+      sky.addColorStop(0.5, '#38bdf8');
+      sky.addColorStop(1, '#e0f2fe');
+      ctx.fillStyle = sky;
       ctx.fillRect(0, 0, W, H);
 
+      // Plataformas 3D con bisel y sombra
       s.plats.forEach((p) => {
-        ctx.fillStyle = p.moving ? '#f59e0b' : '#22c55e';
+        ctx.fillStyle = 'rgba(15,23,42,0.22)';
         ctx.beginPath();
-        ctx.roundRect(p.x, p.y, PLAT_W, PLAT_H, 5);
+        ctx.roundRect(p.x + 2, p.y + 4, PLAT_W, PLAT_H, 7);
+        ctx.fill();
+
+        const g = ctx.createLinearGradient(p.x, p.y, p.x, p.y + PLAT_H);
+        if (p.moving) {
+          g.addColorStop(0, '#fde68a');
+          g.addColorStop(0.5, '#f59e0b');
+          g.addColorStop(1, '#b45309');
+        } else {
+          g.addColorStop(0, '#bbf7d0');
+          g.addColorStop(0.5, '#22c55e');
+          g.addColorStop(1, '#15803d');
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.roundRect(p.x, p.y, PLAT_W, PLAT_H, 7);
         ctx.fill();
       });
 
-      ctx.fillStyle = '#0284c7';
+      // Jugador esfera 3D
+      const pg = ctx.createRadialGradient(s.px - 4, s.py - 4, 2, s.px, s.py, PLAYER_R);
+      pg.addColorStop(0, '#bae6fd');
+      pg.addColorStop(0.5, '#0284c7');
+      pg.addColorStop(1, '#0c4a6e');
+      ctx.fillStyle = pg;
       ctx.beginPath();
       ctx.arc(s.px, s.py, PLAYER_R, 0, Math.PI * 2);
       ctx.fill();
+
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(s.px - 4, s.py - 3, 3, 0, Math.PI * 2);
-      ctx.arc(s.px + 4, s.py - 3, 3, 0, Math.PI * 2);
+      ctx.arc(s.px - 4, s.py - 3, 3.2, 0, Math.PI * 2);
+      ctx.arc(s.px + 4, s.py - 3, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(s.px - 4, s.py - 3, 1.5, 0, Math.PI * 2);
+      ctx.arc(s.px + 4, s.py - 3, 1.5, 0, Math.PI * 2);
       ctx.fill();
 
       animId = requestAnimationFrame(loop);
@@ -201,84 +211,60 @@ export default function SkyJumpGame({
   if (mode === 'menu') {
     const canGoNext = level < maxUnlocked;
     return (
-      <div style={cardStyle}>
-        <div style={{ fontSize: '42px', marginBottom: '6px' }}>⬆️</div>
-        <h2 style={{ margin: 0, color: '#0f172a' }}>Sky Jump</h2>
-        <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
-          Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
-        </p>
-        <p style={{ margin: '0 0 16px', fontSize: '12px', color: '#0284c7', fontWeight: 'bold' }}>
-          🔓 Desbloqueados: {maxUnlocked} / 100
-        </p>
+      <div style={menuScreenStyle}>
+        <div style={menuCardStyle}>
+          <div style={{ fontSize: '48px', marginBottom: '6px' }}>⬆️</div>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Sky Jump</h2>
+          <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
+            Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
+          </p>
+          <p style={{ margin: '0 0 16px', fontSize: '12px', color: '#0284c7', fontWeight: 'bold' }}>
+            🔓 Desbloqueados: {maxUnlocked} / 100
+          </p>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '18px' }}>
-          <button onClick={() => setLevel((l) => Math.max(1, l - 1))} disabled={level <= 1} style={{ ...levelBtnStyle, opacity: level <= 1 ? 0.4 : 1 }}>-</button>
-          <span style={{ fontWeight: 'bold', fontSize: '16px', minWidth: '110px' }}>Nivel {level} / 100</span>
-          <button onClick={() => setLevel((l) => Math.min(maxUnlocked, l + 1))} disabled={!canGoNext} style={{ ...levelBtnStyle, opacity: !canGoNext ? 0.4 : 1 }}>
-            {canGoNext ? '+' : '🔒'}
-          </button>
-        </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '18px' }}>
+            <button onClick={() => setLevel((l) => Math.max(1, l - 1))} disabled={level <= 1} style={{ ...levelBtnStyle, opacity: level <= 1 ? 0.4 : 1 }}>-</button>
+            <span style={{ fontWeight: 'bold', fontSize: '16px', minWidth: '110px' }}>Nivel {level} / 100</span>
+            <button onClick={() => setLevel((l) => Math.min(maxUnlocked, l + 1))} disabled={!canGoNext} style={{ ...levelBtnStyle, opacity: !canGoNext ? 0.4 : 1 }}>
+              {canGoNext ? '+' : '🔒'}
+            </button>
+          </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7' }}>
-            ▶ Jugar Nivel {level}
-          </button>
-          <button onClick={onBack} style={backBtn}>← Volver al catálogo</button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7' }}>▶ Jugar Nivel {level}</button>
+            <button onClick={onBack} style={backBtn}>← Volver al catálogo</button>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      style={{
-        ...cardStyle,
-        padding: '14px',
-        touchAction: 'none',
-        userSelect: 'none',
-        minHeight: '72vh',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>
+    <div onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd} style={playScreenStyle}>
+      <div style={hudStyle}>
         <button onClick={() => { stateRef.current.running = false; setMode('menu'); }} style={exitBtn}>← Salir</button>
         <span>Nv. {level}</span>
-        <span style={{ color: '#0284c7' }}>Altura: {height}/{targetHeight}</span>
+        <span style={{ color: '#38bdf8' }}>Altura: {height}/{targetHeight}</span>
       </div>
 
       <canvas
         ref={canvasRef}
         width={W}
         height={H}
-        style={{ width: '100%', maxWidth: `${W + 40}px`, borderRadius: '12px', border: '2px solid #0284c7', display: 'block', margin: '0 auto', touchAction: 'none' }}
+        style={{ width: 'min(96vw, 440px)', flex: 1, maxHeight: '78dvh', objectFit: 'contain', borderRadius: '16px', border: '3px solid #38bdf8', boxShadow: '0 12px 30px rgba(0,0,0,0.55)', display: 'block', margin: '0 auto', touchAction: 'none' }}
       />
 
-      {mode === 'playing' && (
-        <p style={{ fontSize: '12px', color: '#64748b', margin: '10px 0 0' }}>
-          Desliza el dedo izquierda o derecha en cualquier parte
-        </p>
-      )}
+      {mode === 'playing' && <p style={hintStyle}>Desliza izquierda o derecha en cualquier parte</p>}
 
       {(mode === 'won' || mode === 'gameover') && (
-        <div style={{ marginTop: '14px' }}>
-          <p style={{ fontWeight: 'bold', fontSize: '15px', margin: '0 0 10px' }}>
-            {mode === 'won'
-              ? `¡Nivel ${level} superado!`
-              : `¡Caíste! Llegaste a ${height}/${targetHeight}`}
+        <div style={overlayStyle}>
+          <p style={{ fontWeight: 'bold', fontSize: '16px', color: '#f8fafc', margin: '0 0 8px' }}>
+            {mode === 'won' ? `¡Nivel ${level} superado!` : `¡Caíste! Llegaste a ${height}/${targetHeight}`}
           </p>
           {mode === 'won' && level < 100 ? (
-            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 20px' }}>
-              Siguiente Nivel ({level + 1}) →
-            </button>
+            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 22px' }}>Siguiente Nivel ({level + 1}) →</button>
           ) : (
-            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 20px' }}>
-              🔄 Reintentar
-            </button>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 22px' }}>🔄 Reintentar</button>
           )}
         </div>
       )}
@@ -286,8 +272,13 @@ export default function SkyJumpGame({
   );
 }
 
-const cardStyle = { backgroundColor: '#ffffff', border: '1px solid #bae6fd', borderRadius: '16px', padding: '20px', textAlign: 'center', boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)' };
+const menuScreenStyle = { flex: 1, minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'linear-gradient(180deg, #0f172a 0%, #1e293b 100%)' };
+const menuCardStyle = { width: '100%', maxWidth: '380px', backgroundColor: '#ffffff', borderRadius: '20px', padding: '24px', textAlign: 'center', boxShadow: '0 14px 36px rgba(0,0,0,0.35)' };
+const playScreenStyle = { flex: 1, width: '100%', minHeight: '100dvh', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '12px 8px 16px', backgroundColor: '#0f172a', color: '#f8fafc', touchAction: 'none', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center', gap: '8px' };
+const hudStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '14px', fontWeight: 'bold', padding: '0 6px' };
+const hintStyle = { fontSize: '12px', color: '#94a3b8', margin: 0 };
+const overlayStyle = { padding: '6px 0' };
 const levelBtnStyle = { width: '40px', height: '40px', borderRadius: '10px', border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer' };
 const primaryBtn = { padding: '14px', borderRadius: '12px', border: 'none', color: '#ffffff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' };
 const backBtn = { padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' };
-const exitBtn = { border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', borderRadius: '8px', padding: '6px 10px', cursor: 'pointer' };
+const exitBtn = { border: '1px solid #334155', backgroundColor: '#1e293b', color: '#f8fafc', borderRadius: '8px', padding: '6px 12px', fontWeight: 'bold', cursor: 'pointer' };
