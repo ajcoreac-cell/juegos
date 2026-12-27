@@ -15,7 +15,7 @@ export default function WhackGame({
   const cfg = DIFF_CFG[difficulty] || DIFF_CFG.normal;
   const maxUnlocked = stats.maxLevel || 1;
 
-  const [mode, setMode] = useState('menu'); // 'menu' | 'playing' | 'won' | 'gameover'
+  const [mode, setMode] = useState('menu');
   const [isTwoPlayers, setIsTwoPlayers] = useState(false);
   const [turn, setTurn] = useState(1);
   const [level, setLevel] = useState(maxUnlocked);
@@ -53,7 +53,6 @@ export default function WhackGame({
     setMode('playing');
   };
 
-  // Temporizador de ronda
   useEffect(() => {
     if (mode !== 'playing') return;
     const t = setInterval(() => {
@@ -76,7 +75,6 @@ export default function WhackGame({
     return () => clearInterval(t);
   }, [mode, isTwoPlayers, turn, score1, finishSingle]);
 
-  // Aparición de topos / bombas
   useEffect(() => {
     if (mode !== 'playing') return;
     const speed = Math.max(300, cfg.popMs - level * 4);
@@ -98,60 +96,61 @@ export default function WhackGame({
   if (mode === 'menu') {
     const canGoNext = level < maxUnlocked;
     return (
-      <div style={cardStyle}>
-        <div style={{ fontSize: '42px', marginBottom: '6px' }}>🔨</div>
-        <h2 style={{ margin: 0, color: '#0f172a' }}>Golpea al Topo</h2>
-        <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
-          Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
-        </p>
-        <p style={{ margin: '0 0 16px', fontSize: '12px', color: '#0284c7', fontWeight: 'bold' }}>
-          🔓 Desbloqueados: {maxUnlocked} / 100
-        </p>
+      <div style={menuScreenStyle}>
+        <div style={menuCardStyle}>
+          <div style={{ fontSize: '48px', marginBottom: '6px' }}>🔨</div>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Golpea al Topo</h2>
+          <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
+            Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
+          </p>
+          <p style={{ margin: '0 0 16px', fontSize: '12px', color: '#0284c7', fontWeight: 'bold' }}>
+            🔓 Desbloqueados: {maxUnlocked} / 100
+          </p>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '18px' }}>
-          <button onClick={() => setLevel((l) => Math.max(1, l - 1))} disabled={level <= 1} style={{ ...levelBtnStyle, opacity: level <= 1 ? 0.4 : 1 }}>-</button>
-          <span style={{ fontWeight: 'bold', fontSize: '16px', minWidth: '110px' }}>Nivel {level} / 100</span>
-          <button onClick={() => setLevel((l) => Math.min(maxUnlocked, l + 1))} disabled={!canGoNext} style={{ ...levelBtnStyle, opacity: !canGoNext ? 0.4 : 1 }}>
-            {canGoNext ? '+' : '🔒'}
-          </button>
-        </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '18px' }}>
+            <button onClick={() => setLevel((l) => Math.max(1, l - 1))} disabled={level <= 1} style={{ ...levelBtnStyle, opacity: level <= 1 ? 0.4 : 1 }}>-</button>
+            <span style={{ fontWeight: 'bold', fontSize: '16px', minWidth: '110px' }}>Nivel {level} / 100</span>
+            <button onClick={() => setLevel((l) => Math.min(maxUnlocked, l + 1))} disabled={!canGoNext} style={{ ...levelBtnStyle, opacity: !canGoNext ? 0.4 : 1 }}>
+              {canGoNext ? '+' : '🔒'}
+            </button>
+          </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <button onClick={() => startGame(false, level)} style={{ ...primaryBtn, backgroundColor: '#d97706' }}>
-            ▶ Jugar Nivel {level} (1J)
-          </button>
-          <button onClick={() => startGame(true, level)} style={{ ...primaryBtn, backgroundColor: '#7c3aed' }}>
-            👥 Duelo por turnos (2J)
-          </button>
-          <button onClick={onBack} style={backBtn}>← Volver al catálogo</button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <button onClick={() => startGame(false, level)} style={{ ...primaryBtn, backgroundColor: '#d97706' }}>▶ Jugar Nivel {level} (1J)</button>
+            <button onClick={() => startGame(true, level)} style={{ ...primaryBtn, backgroundColor: '#7c3aed' }}>👥 Duelo por turnos (2J)</button>
+            <button onClick={onBack} style={backBtn}>← Volver al catálogo</button>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div style={{ ...cardStyle, padding: '14px', touchAction: 'manipulation', userSelect: 'none' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', fontSize: '13px', fontWeight: 'bold' }}>
+    <div style={playScreenStyle}>
+      <div style={hudStyle}>
         <button onClick={() => setMode('menu')} style={exitBtn}>← Salir</button>
         <span>{isTwoPlayers ? `Turno J${turn}` : `Nv. ${level}`} • ⏱ {timeLeft}s</span>
         {isTwoPlayers ? (
-          <span>J1: {score1} | J2: {score2}</span>
+          <span><span style={{ color: '#4ade80' }}>J1:{score1}</span> | <span style={{ color: '#c084fc' }}>J2:{score2}</span></span>
         ) : (
-          <span style={{ color: '#b45309' }}>🐹 {score1}/{targetScore}</span>
+          <span style={{ color: '#fbbf24' }}>🐹 {score1}/{targetScore}</span>
         )}
       </div>
 
-      {/* Cuadrícula 3x3 de agujeros */}
+      {/* Tablero 3D de césped con agujeros profundos */}
       <div style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(3, 1fr)',
-        gap: '10px',
-        maxWidth: '320px',
+        gap: '14px',
+        width: 'min(94vw, 420px)',
+        aspectRatio: '1 / 1',
         margin: '0 auto',
-        padding: '12px',
-        backgroundColor: '#dcfce7',
-        borderRadius: '16px',
-        border: '2px solid #22c55e'
+        padding: '18px',
+        background: 'linear-gradient(160deg, #4ade80 0%, #16a34a 55%, #14532d 100%)',
+        borderRadius: '24px',
+        border: '4px solid #86efac',
+        boxShadow: '0 14px 34px rgba(0,0,0,0.55), inset 0 4px 12px rgba(255,255,255,0.28)',
+        boxSizing: 'border-box',
       }}>
         {Array.from({ length: 9 }).map((_, idx) => {
           const hasItem = activeIdx === idx;
@@ -160,16 +159,24 @@ export default function WhackGame({
               key={idx}
               onPointerDown={() => hitHole(idx)}
               style={{
-                aspectRatio: '1 / 1',
                 borderRadius: '50%',
-                border: '3px solid #78350f',
-                backgroundColor: hasItem ? (isBomb ? '#fee2e2' : '#fef3c7') : '#451a03',
-                fontSize: '36px',
+                border: '4px solid #78350f',
+                background: hasItem
+                  ? isBomb
+                    ? 'radial-gradient(circle at 35% 30%, #fecaca, #ef4444 55%, #7f1d1d 100%)'
+                    : 'radial-gradient(circle at 35% 30%, #fef3c7, #f59e0b 55%, #78350f 100%)'
+                  : 'radial-gradient(circle at 50% 35%, #451a03 0%, #1c0a00 85%)',
+                boxShadow: hasItem
+                  ? '0 6px 12px rgba(0,0,0,0.45), inset 0 3px 6px rgba(255,255,255,0.45)'
+                  : 'inset 0 8px 14px rgba(0,0,0,0.75)',
+                fontSize: 'clamp(34px, 11vw, 52px)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                touchAction: 'manipulation'
+                touchAction: 'manipulation',
+                transform: hasItem ? 'scale(1.06)' : 'scale(0.98)',
+                transition: 'transform 0.08s',
               }}
             >
               {hasItem ? (isBomb ? '💣' : '🐹') : ''}
@@ -178,9 +185,11 @@ export default function WhackGame({
         })}
       </div>
 
+      {mode === 'playing' && <p style={hintStyle}>Toca los topos rápido • ¡Evita las bombas 💣!</p>}
+
       {(mode === 'won' || mode === 'gameover') && (
-        <div style={{ marginTop: '14px' }}>
-          <p style={{ fontWeight: 'bold', fontSize: '15px', margin: '0 0 10px' }}>
+        <div style={overlayStyle}>
+          <p style={{ fontWeight: 'bold', fontSize: '16px', color: '#f8fafc', margin: '0 0 8px' }}>
             {isTwoPlayers
               ? score1 > score2
                 ? `¡Gana J1 (${score1} vs ${score2})!`
@@ -188,17 +197,13 @@ export default function WhackGame({
                 ? `¡Gana J2 (${score2} vs ${score1})!`
                 : `¡Empate (${score1} - ${score2})!`
               : mode === 'won'
-              ? `¡Nivel ${level} superado! Nivel ${Math.min(level + 1, 100)} desbloqueado`
+              ? `¡Nivel ${level} superado!`
               : `¡Se acabó el tiempo! Lograste ${score1}/${targetScore}`}
           </p>
           {mode === 'won' && !isTwoPlayers && level < 100 ? (
-            <button onClick={() => startGame(false, level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '10px 20px' }}>
-              Siguiente Nivel ({level + 1}) →
-            </button>
+            <button onClick={() => startGame(false, level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 22px' }}>Siguiente Nivel ({level + 1}) →</button>
           ) : (
-            <button onClick={() => startGame(isTwoPlayers, level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '10px 20px' }}>
-              🔄 Reintentar
-            </button>
+            <button onClick={() => startGame(isTwoPlayers, level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 22px' }}>🔄 Reintentar</button>
           )}
         </div>
       )}
@@ -206,15 +211,13 @@ export default function WhackGame({
   );
 }
 
-const cardStyle = {
-  backgroundColor: '#ffffff',
-  border: '1px solid #bae6fd',
-  borderRadius: '16px',
-  padding: '20px',
-  textAlign: 'center',
-  boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)',
-};
+const menuScreenStyle = { flex: 1, minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'linear-gradient(180deg, #0f172a 0%, #1e293b 100%)' };
+const menuCardStyle = { width: '100%', maxWidth: '380px', backgroundColor: '#ffffff', borderRadius: '20px', padding: '24px', textAlign: 'center', boxShadow: '0 14px 36px rgba(0,0,0,0.35)' };
+const playScreenStyle = { flex: 1, width: '100%', minHeight: '100dvh', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '12px 8px 16px', backgroundColor: '#0f172a', color: '#f8fafc', touchAction: 'manipulation', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center', gap: '8px' };
+const hudStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '14px', fontWeight: 'bold', padding: '0 6px' };
+const hintStyle = { fontSize: '12px', color: '#94a3b8', margin: 0 };
+const overlayStyle = { padding: '6px 0' };
 const levelBtnStyle = { width: '40px', height: '40px', borderRadius: '10px', border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer' };
 const primaryBtn = { padding: '14px', borderRadius: '12px', border: 'none', color: '#ffffff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' };
 const backBtn = { padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' };
-const exitBtn = { border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', borderRadius: '8px', padding: '6px 10px', cursor: 'pointer' };
+const exitBtn = { border: '1px solid #334155', backgroundColor: '#1e293b', color: '#f8fafc', borderRadius: '8px', padding: '6px 12px', fontWeight: 'bold', cursor: 'pointer' };
