@@ -57,6 +57,11 @@ export default function PacMazeGame({
   const [score, setScore] = useState(0);
 
   const touchStartRef = useRef(null);
+  const playerRef = useRef(player);
+
+  useEffect(() => {
+    playerRef.current = player;
+  }, [player]);
 
   const finishGame = useCallback(
     (status, finalScore) => {
@@ -144,9 +149,10 @@ export default function PacMazeGame({
           });
 
           if (moves.length === 0) return g;
+          const p = playerRef.current;
           moves.sort((a, b) => {
-            const da = Math.abs(g.x + a.x - player.x) + Math.abs(g.y + a.y - player.y);
-            const db = Math.abs(g.x + b.x - player.x) + Math.abs(g.y + b.y - player.y);
+            const da = Math.abs(g.x + a.x - p.x) + Math.abs(g.y + a.y - p.y);
+            const db = Math.abs(g.x + b.x - p.x) + Math.abs(g.y + b.y - p.y);
             return da - db;
           });
           const pick = Math.random() < 0.6 ? moves[0] : moves[Math.floor(Math.random() * moves.length)];
@@ -156,7 +162,7 @@ export default function PacMazeGame({
     }, speed);
 
     return () => clearInterval(timer);
-  }, [mode, walls, player, cfg.ghostSpeed, level]);
+  }, [mode, walls, cfg.ghostSpeed, level]);
 
   useEffect(() => {
     if (mode !== 'playing') return;
