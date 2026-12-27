@@ -1,15 +1,15 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
 const W = 320;
-const H = 380;
-const BIRD_X = 72;
-const BIRD_R = 13;
-const PIPE_W = 48;
+const H = 420;
+const BIRD_X = 76;
+const BIRD_R = 14;
+const PIPE_W = 50;
 
 const DIFF_CFG = {
-  easy: { gravity: 0.34, jump: -6.4, speed: 2.3, gap: 130 },
-  normal: { gravity: 0.42, jump: -7.1, speed: 2.9, gap: 112 },
-  hard: { gravity: 0.50, jump: -7.8, speed: 3.5, gap: 96 },
+  easy: { gravity: 0.34, jump: -6.5, speed: 2.3, gap: 136 },
+  normal: { gravity: 0.42, jump: -7.2, speed: 2.9, gap: 118 },
+  hard: { gravity: 0.50, jump: -7.8, speed: 3.5, gap: 102 },
 };
 
 export default function JumpBirdGame({
@@ -78,9 +78,28 @@ export default function JumpBirdGame({
     const ctx = canvas.getContext('2d');
     let animId;
 
-    const currentGap = Math.max(82, cfg.gap - Math.floor(level / 8) * 2);
+    const currentGap = Math.max(88, cfg.gap - Math.floor(level / 8) * 2);
     const currentSpeed = cfg.speed + Math.min(1.8, (level - 1) * 0.02);
-    const spawnEvery = Math.max(68, Math.floor(195 / currentSpeed));
+    const spawnEvery = Math.max(70, Math.floor(200 / currentSpeed));
+
+    const drawPipe3D = (px, py, pw, ph, isTop) => {
+      const grad = ctx.createLinearGradient(px, py, px + pw, py);
+      grad.addColorStop(0, '#14532d');
+      grad.addColorStop(0.28, '#4ade80');
+      grad.addColorStop(0.6, '#16a34a');
+      grad.addColorStop(1, '#052e16');
+      ctx.fillStyle = grad;
+      ctx.fillRect(px, py, pw, ph);
+
+      const capY = isTop ? py + ph - 16 : py;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(px - 4, capY, pw + 8, 16, 4);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px - 3, capY + 1, pw + 6, 14);
+    };
 
     const loop = () => {
       const s = stateRef.current;
@@ -91,18 +110,18 @@ export default function JumpBirdGame({
       s.birdY += s.vy;
 
       if (s.frame === 1 || s.frame % spawnEvery === 0) {
-        const minTop = 45;
-        const maxTop = H - currentGap - 55;
+        const minTop = 50;
+        const maxTop = H - currentGap - 65;
         const topH = Math.floor(Math.random() * (maxTop - minTop)) + minTop;
-        s.pipes.push({ x: W, topH, scored: false });
+        s.pipes.push({ x: W + 10, topH, scored: false });
       }
 
       for (let i = s.pipes.length - 1; i >= 0; i--) {
         const p = s.pipes[i];
         p.x -= currentSpeed;
 
-        const hitX = BIRD_X + BIRD_R > p.x && BIRD_X - BIRD_R < p.x + PIPE_W;
-        const hitY = s.birdY - BIRD_R < p.topH || s.birdY + BIRD_R > p.topH + currentGap;
+        const hitX = BIRD_X + BIRD_R - 2 > p.x && BIRD_X - BIRD_R + 2 < p.x + PIPE_W;
+        const hitY = s.birdY - BIRD_R + 2 < p.topH || s.birdY + BIRD_R - 2 > p.topH + currentGap;
         if (hitX && hitY) {
           finishGame('gameover', s.passed);
           return;
@@ -118,7 +137,7 @@ export default function JumpBirdGame({
           }
         }
 
-        if (p.x + PIPE_W < 0) s.pipes.splice(i, 1);
+        if (p.x + PIPE_W < -20) s.pipes.splice(i, 1);
       }
 
       if (s.birdY - BIRD_R < 0 || s.birdY + BIRD_R > H) {
@@ -126,40 +145,84 @@ export default function JumpBirdGame({
         return;
       }
 
-      const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, '#38bdf8');
-      grad.addColorStop(1, '#bae6fd');
-      ctx.fillStyle = grad;
+      // Cielo con profundidad
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#0284c7');
+      sky.addColorStop(0.55, '#38bdf8');
+      sky.addColorStop(1, '#e0f2fe');
+      ctx.fillStyle = sky;
       ctx.fillRect(0, 0, W, H);
 
+      // Sol suave
+      const sun = ctx.createRadialGradient(260, 62, 5, 260, 62, 42);
+      sun.addColorStop(0, 'rgba(254,249,195,0.95)');
+      sun.addColorStop(1, 'rgba(254,249,195,0)');
+      ctx.fillStyle = sun;
+      ctx.beginPath();
+      ctx.arc(260, 62, 42, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Nubes parallax
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      for (let i = 0; i < 3; i++) {
+        const cx = W + 60 - ((s.frame * 0.45 + i * 135) % (W + 120));
+        const cy = 65 + (i % 2) * 38;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+        ctx.arc(cx + 14, cy - 4, 17, 0, Math.PI * 2);
+        ctx.arc(cx + 28, cy + 2, 13, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Tuberías 3D
       s.pipes.forEach((p) => {
-        ctx.fillStyle = '#16a34a';
-        ctx.fillRect(p.x, 0, PIPE_W, p.topH);
-        ctx.fillRect(p.x, p.topH + currentGap, PIPE_W, H - (p.topH + currentGap));
-        ctx.fillStyle = '#22c55e';
-        ctx.fillRect(p.x - 3, p.topH - 14, PIPE_W + 6, 14);
-        ctx.fillRect(p.x - 3, p.topH + currentGap, PIPE_W + 6, 14);
+        drawPipe3D(p.x, 0, PIPE_W, p.topH, true);
+        drawPipe3D(p.x, p.topH + currentGap, PIPE_W, H - (p.topH + currentGap), false);
       });
 
-      ctx.fillStyle = '#facc15';
+      // Pájaro 3D con volumen, ala y pico
+      ctx.save();
+      ctx.translate(BIRD_X, s.birdY);
+      ctx.rotate(Math.max(-0.45, Math.min(0.65, s.vy * 0.06)));
+
+      const birdGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, BIRD_R);
+      birdGrad.addColorStop(0, '#fef9c3');
+      birdGrad.addColorStop(0.55, '#facc15');
+      birdGrad.addColorStop(1, '#ca8a04');
+      ctx.fillStyle = birdGrad;
       ctx.beginPath();
-      ctx.arc(BIRD_X, s.birdY, BIRD_R, 0, Math.PI * 2);
+      ctx.arc(0, 0, BIRD_R, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#ca8a04';
-      ctx.lineWidth = 2;
+
+      // Ala animada
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#a16207';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(-4, 2 + Math.sin(s.frame * 0.4) * 3, 7, 4.5, -0.2, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
 
+      // Ojo
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(5, -4, 4, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = '#0f172a';
       ctx.beginPath();
-      ctx.arc(BIRD_X + 5, s.birdY - 4, 2.5, 0, Math.PI * 2);
+      ctx.arc(6.5, -4, 2, 0, Math.PI * 2);
       ctx.fill();
+
+      // Pico
       ctx.fillStyle = '#f97316';
       ctx.beginPath();
-      ctx.moveTo(BIRD_X + BIRD_R - 2, s.birdY - 2);
-      ctx.lineTo(BIRD_X + BIRD_R + 8, s.birdY + 2);
-      ctx.lineTo(BIRD_X + BIRD_R - 2, s.birdY + 6);
+      ctx.moveTo(BIRD_R - 2, -2);
+      ctx.lineTo(BIRD_R + 9, 2);
+      ctx.lineTo(BIRD_R - 2, 6);
       ctx.closePath();
       ctx.fill();
+
+      ctx.restore();
 
       animId = requestAnimationFrame(loop);
     };
@@ -171,88 +234,60 @@ export default function JumpBirdGame({
   if (mode === 'menu') {
     const canGoNext = level < maxUnlocked;
     return (
-      <div style={cardStyle}>
-        <div style={{ fontSize: '42px', marginBottom: '6px' }}>🐦</div>
-        <h2 style={{ margin: 0, color: '#0f172a' }}>Jump Bird</h2>
-        <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
-          Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
-        </p>
-        <p style={{ margin: '0 0 16px', fontSize: '12px', color: '#0284c7', fontWeight: 'bold' }}>
-          🔓 Desbloqueados: {maxUnlocked} / 100
-        </p>
+      <div style={menuScreenStyle}>
+        <div style={menuCardStyle}>
+          <div style={{ fontSize: '48px', marginBottom: '6px' }}>🐦</div>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Jump Bird</h2>
+          <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
+            Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
+          </p>
+          <p style={{ margin: '0 0 16px', fontSize: '12px', color: '#0284c7', fontWeight: 'bold' }}>
+            🔓 Desbloqueados: {maxUnlocked} / 100
+          </p>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '18px' }}>
-          <button onClick={() => setLevel((l) => Math.max(1, l - 1))} disabled={level <= 1} style={{ ...levelBtnStyle, opacity: level <= 1 ? 0.4 : 1 }}>-</button>
-          <span style={{ fontWeight: 'bold', fontSize: '16px', minWidth: '110px' }}>Nivel {level} / 100</span>
-          <button onClick={() => setLevel((l) => Math.min(maxUnlocked, l + 1))} disabled={!canGoNext} style={{ ...levelBtnStyle, opacity: !canGoNext ? 0.4 : 1 }}>
-            {canGoNext ? '+' : '🔒'}
-          </button>
-        </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '18px' }}>
+            <button onClick={() => setLevel((l) => Math.max(1, l - 1))} disabled={level <= 1} style={{ ...levelBtnStyle, opacity: level <= 1 ? 0.4 : 1 }}>-</button>
+            <span style={{ fontWeight: 'bold', fontSize: '16px', minWidth: '110px' }}>Nivel {level} / 100</span>
+            <button onClick={() => setLevel((l) => Math.min(maxUnlocked, l + 1))} disabled={!canGoNext} style={{ ...levelBtnStyle, opacity: !canGoNext ? 0.4 : 1 }}>
+              {canGoNext ? '+' : '🔒'}
+            </button>
+          </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#f97316' }}>
-            ▶ Jugar Nivel {level}
-          </button>
-          <button onClick={onBack} style={backBtn}>← Volver al catálogo</button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#f97316' }}>▶ Jugar Nivel {level}</button>
+            <button onClick={onBack} style={backBtn}>← Volver al catálogo</button>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div
-      onPointerDown={flap}
-      style={{
-        ...cardStyle,
-        padding: '14px',
-        touchAction: 'none',
-        userSelect: 'none',
-        minHeight: '72vh',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>
-        <button
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => { stateRef.current.running = false; setMode('menu'); }}
-          style={exitBtn}
-        >
-          ← Salir
-        </button>
+    <div onPointerDown={flap} style={playScreenStyle}>
+      <div style={hudStyle}>
+        <button onPointerDown={(e) => e.stopPropagation()} onClick={() => { stateRef.current.running = false; setMode('menu'); }} style={exitBtn}>← Salir</button>
         <span>Nv. {level}</span>
-        <span style={{ color: '#ea580c' }}>Meta: {passed}/{targetPipes}</span>
+        <span style={{ color: '#fb923c' }}>Meta: {passed}/{targetPipes}</span>
       </div>
 
       <canvas
         ref={canvasRef}
         width={W}
         height={H}
-        style={{ width: '100%', maxWidth: `${W + 40}px`, borderRadius: '12px', border: '2px solid #0284c7', display: 'block', margin: '0 auto', touchAction: 'none' }}
+        style={{ width: 'min(96vw, 440px)', flex: 1, maxHeight: '78dvh', objectFit: 'contain', borderRadius: '16px', border: '3px solid #38bdf8', boxShadow: '0 12px 30px rgba(0,0,0,0.55)', display: 'block', margin: '0 auto', touchAction: 'none' }}
       />
 
-      {mode === 'playing' && (
-        <p style={{ fontSize: '12px', color: '#64748b', margin: '10px 0 0' }}>
-          Toca en cualquier parte de la pantalla para saltar
-        </p>
-      )}
+      {mode === 'playing' && <p style={hintStyle}>Toca en cualquier parte para saltar</p>}
 
       {(mode === 'won' || mode === 'gameover') && (
-        <div onPointerDown={(e) => e.stopPropagation()} style={{ marginTop: '14px' }}>
-          <p style={{ fontWeight: 'bold', fontSize: '15px', margin: '0 0 10px' }}>
-            {mode === 'won'
-              ? `¡Nivel ${level} superado!`
-              : `¡Chocaste! Esquivaste ${passed}/${targetPipes}`}
+        <div onPointerDown={(e) => e.stopPropagation()} style={overlayStyle}>
+          <p style={{ fontWeight: 'bold', fontSize: '16px', color: '#f8fafc', margin: '0 0 8px' }}>
+            {mode === 'won' ? `¡Nivel ${level} superado!` : `¡Chocaste! Esquivaste ${passed}/${targetPipes}`}
           </p>
           {mode === 'won' && level < 100 ? (
-            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 20px' }}>
-              Siguiente Nivel ({level + 1}) →
-            </button>
+            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 22px' }}>Siguiente Nivel ({level + 1}) →</button>
           ) : (
-            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 20px' }}>
-              🔄 Reintentar
-            </button>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 22px' }}>🔄 Reintentar</button>
           )}
         </div>
       )}
@@ -260,8 +295,13 @@ export default function JumpBirdGame({
   );
 }
 
-const cardStyle = { backgroundColor: '#ffffff', border: '1px solid #bae6fd', borderRadius: '16px', padding: '20px', textAlign: 'center', boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)' };
+const menuScreenStyle = { flex: 1, minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'linear-gradient(180deg, #0f172a 0%, #1e293b 100%)' };
+const menuCardStyle = { width: '100%', maxWidth: '380px', backgroundColor: '#ffffff', borderRadius: '20px', padding: '24px', textAlign: 'center', boxShadow: '0 14px 36px rgba(0,0,0,0.35)' };
+const playScreenStyle = { flex: 1, width: '100%', minHeight: '100dvh', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '12px 8px 16px', backgroundColor: '#0f172a', color: '#f8fafc', touchAction: 'none', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center', gap: '8px' };
+const hudStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '14px', fontWeight: 'bold', padding: '0 6px' };
+const hintStyle = { fontSize: '12px', color: '#94a3b8', margin: 0 };
+const overlayStyle = { padding: '6px 0' };
 const levelBtnStyle = { width: '40px', height: '40px', borderRadius: '10px', border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer' };
 const primaryBtn = { padding: '14px', borderRadius: '12px', border: 'none', color: '#ffffff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' };
 const backBtn = { padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' };
-const exitBtn = { border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', borderRadius: '8px', padding: '6px 10px', cursor: 'pointer' };
+const exitBtn = { border: '1px solid #334155', backgroundColor: '#1e293b', color: '#f8fafc', borderRadius: '8px', padding: '6px 12px', fontWeight: 'bold', cursor: 'pointer' };
