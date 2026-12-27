@@ -14,7 +14,6 @@ const DIFF_CFG = {
 
 const createPlatforms = (level, gapMax) => {
   const plats = [];
-  // Plataforma base segura
   plats.push({ x: W / 2 - PLAT_W / 2, y: H - 30, vx: 0, moving: false });
 
   let y = H - 30;
@@ -40,7 +39,7 @@ export default function SkyJumpGame({
   const cfg = DIFF_CFG[difficulty] || DIFF_CFG.normal;
   const maxUnlocked = stats.maxLevel || 1;
 
-  const [mode, setMode] = useState('menu'); // 'menu' | 'playing' | 'won' | 'gameover'
+  const [mode, setMode] = useState('menu');
   const [level, setLevel] = useState(maxUnlocked);
   const [height, setHeight] = useState(0);
 
@@ -97,15 +96,12 @@ export default function SkyJumpGame({
       const s = stateRef.current;
       if (!s.running) return;
 
-      // Movimiento vertical
       s.vy += cfg.gravity;
       s.py += s.vy;
 
-      // Envoltura horizontal (si sale por un lado aparece por el otro)
       if (s.px < 0) s.px = W;
       if (s.px > W) s.px = 0;
 
-      // Mover plataformas móviles
       s.plats.forEach((p) => {
         if (p.moving) {
           p.x += p.vx;
@@ -113,7 +109,6 @@ export default function SkyJumpGame({
         }
       });
 
-      // Rebote al caer sobre una plataforma
       if (s.vy > 0) {
         for (let i = 0; i < s.plats.length; i++) {
           const p = s.plats[i];
@@ -129,7 +124,6 @@ export default function SkyJumpGame({
         }
       }
 
-      // Scroll hacia arriba cuando sube de la mitad
       if (s.py < H * 0.45) {
         const diff = H * 0.45 - s.py;
         s.py = H * 0.45;
@@ -141,11 +135,7 @@ export default function SkyJumpGame({
           return;
         }
 
-        s.plats.forEach((p) => {
-          p.y += diff;
-        });
-
-        // Reciclar plataformas que salen por abajo
+        s.plats.forEach((p) => { p.y += diff; });
         s.plats = s.plats.filter((p) => p.y < H + 20);
         while (s.plats.length < 10) {
           const highestY = Math.min(...s.plats.map((p) => p.y));
@@ -159,20 +149,17 @@ export default function SkyJumpGame({
         }
       }
 
-      // Cayó al vacío
       if (s.py - PLAYER_R > H) {
         finishGame('gameover', s.height);
         return;
       }
 
-      // Dibujo
       const grad = ctx.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, '#0ea5e9');
       grad.addColorStop(1, '#e0f2fe');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
 
-      // Plataformas
       s.plats.forEach((p) => {
         ctx.fillStyle = p.moving ? '#f59e0b' : '#22c55e';
         ctx.beginPath();
@@ -180,7 +167,6 @@ export default function SkyJumpGame({
         ctx.fill();
       });
 
-      // Jugador
       ctx.fillStyle = '#0284c7';
       ctx.beginPath();
       ctx.arc(s.px, s.py, PLAYER_R, 0, Math.PI * 2);
@@ -198,18 +184,17 @@ export default function SkyJumpGame({
     return () => cancelAnimationFrame(animId);
   }, [mode, cfg, level, targetHeight, finishGame]);
 
-  const handleStart = (e) => {
-    const x = e.touches ? e.touches[0].clientX : e.clientX;
-    touchRef.current = x;
+  const handleTouchStart = (e) => {
+    touchRef.current = e.touches[0].clientX;
   };
-  const handleMove = (e) => {
+  const handleTouchMove = (e) => {
     if (touchRef.current === null) return;
-    const x = e.touches ? e.touches[0].clientX : e.clientX;
+    const x = e.touches[0].clientX;
     const dx = x - touchRef.current;
     touchRef.current = x;
     stateRef.current.px += dx * 1.45;
   };
-  const handleEnd = () => {
+  const handleTouchEnd = () => {
     touchRef.current = null;
   };
 
@@ -245,7 +230,21 @@ export default function SkyJumpGame({
   }
 
   return (
-    <div style={{ ...cardStyle, padding: '12px', touchAction: 'none', userSelect: 'none' }}>
+    <div
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      style={{
+        ...cardStyle,
+        padding: '14px',
+        touchAction: 'none',
+        userSelect: 'none',
+        minHeight: '72vh',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+      }}
+    >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '13px', fontWeight: 'bold' }}>
         <button onClick={() => { stateRef.current.running = false; setMode('menu'); }} style={exitBtn}>← Salir</button>
         <span>Nv. {level}</span>
@@ -256,57 +255,28 @@ export default function SkyJumpGame({
         ref={canvasRef}
         width={W}
         height={H}
-        onTouchStart={handleStart}
-        onTouchMove={handleMove}
-        onTouchEnd={handleEnd}
-        style={{ width: '100%', maxWidth: `${W}px`, borderRadius: '10px', border: '2px solid #0284c7', display: 'block', margin: '0 auto', touchAction: 'none' }}
+        style={{ width: '100%', maxWidth: `${W + 40}px`, borderRadius: '12px', border: '2px solid #0284c7', display: 'block', margin: '0 auto', touchAction: 'none' }}
       />
 
       {mode === 'playing' && (
-        <div
-          onTouchStart={handleStart}
-          onTouchMove={handleMove}
-          onTouchEnd={handleEnd}
-          onMouseDown={handleStart}
-          onMouseMove={handleMove}
-          onMouseUp={handleEnd}
-          onMouseLeave={handleEnd}
-          style={{
-            marginTop: '10px',
-            height: '82px',
-            width: '100%',
-            maxWidth: `${W}px`,
-            marginLeft: 'auto',
-            marginRight: 'auto',
-            backgroundColor: '#e0f2fe',
-            border: '2px dashed #38bdf8',
-            borderRadius: '16px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#0369a1',
-            fontSize: '13px',
-            fontWeight: 'bold',
-            touchAction: 'none'
-          }}
-        >
-          ◄  DESLIZA PARA MOVER  ►
-        </div>
+        <p style={{ fontSize: '12px', color: '#64748b', margin: '10px 0 0' }}>
+          Desliza el dedo izquierda o derecha en cualquier parte
+        </p>
       )}
 
       {(mode === 'won' || mode === 'gameover') && (
-        <div style={{ marginTop: '12px' }}>
+        <div style={{ marginTop: '14px' }}>
           <p style={{ fontWeight: 'bold', fontSize: '15px', margin: '0 0 10px' }}>
             {mode === 'won'
-              ? `¡Nivel ${level} superado! Nivel ${Math.min(level + 1, 100)} desbloqueado`
+              ? `¡Nivel ${level} superado!`
               : `¡Caíste! Llegaste a ${height}/${targetHeight}`}
           </p>
           {mode === 'won' && level < 100 ? (
-            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '10px 20px' }}>
+            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 20px' }}>
               Siguiente Nivel ({level + 1}) →
             </button>
           ) : (
-            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '10px 20px' }}>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 20px' }}>
               🔄 Reintentar
             </button>
           )}
@@ -316,14 +286,7 @@ export default function SkyJumpGame({
   );
 }
 
-const cardStyle = {
-  backgroundColor: '#ffffff',
-  border: '1px solid #bae6fd',
-  borderRadius: '16px',
-  padding: '20px',
-  textAlign: 'center',
-  boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)',
-};
+const cardStyle = { backgroundColor: '#ffffff', border: '1px solid #bae6fd', borderRadius: '16px', padding: '20px', textAlign: 'center', boxShadow: '0 2px 8px rgba(2, 132, 199, 0.08)' };
 const levelBtnStyle = { width: '40px', height: '40px', borderRadius: '10px', border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer' };
 const primaryBtn = { padding: '14px', borderRadius: '12px', border: 'none', color: '#ffffff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' };
 const backBtn = { padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' };
