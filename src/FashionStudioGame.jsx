@@ -1,17 +1,17 @@
-import { useState, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 
 const HAIR_OPTIONS = [
-  { id: 'pink', label: 'Rosa', color: '#ec4899', light: '#f9a8d4', dark: '#9d174d' },
-  { id: 'blonde', label: 'Rubio', color: '#eab308', light: '#fef08a', dark: '#854d0e' },
-  { id: 'brown', label: 'Castaño', color: '#92400e', light: '#d97706', dark: '#451a03' },
-  { id: 'purple', label: 'Lila', color: '#9333ea', light: '#d8b4fe', dark: '#581c87' },
+  { id: 'pink', label: 'Rosa', color: '#ec4899', light: '#fce7f3', dark: '#831843' },
+  { id: 'blonde', label: 'Rubio', color: '#eab308', light: '#fef9c3', dark: '#713f12' },
+  { id: 'brown', label: 'Castaño', color: '#92400e', light: '#fde68a', dark: '#451a03' },
+  { id: 'purple', label: 'Lila', color: '#9333ea', light: '#f3e8ff', dark: '#4c1d95' },
 ];
 
 const DRESS_OPTIONS = [
-  { id: 'gala_pink', label: 'Gala Rosa', color: '#f43f5e', light: '#fda4af', dark: '#9f1239' },
-  { id: 'sky_blue', label: 'Cielo', color: '#0ea5e9', light: '#bae6fd', dark: '#0369a1' },
-  { id: 'mint', label: 'Menta', color: '#10b981', light: '#6ee7b7', dark: '#047857' },
-  { id: 'gold', label: 'Dorado', color: '#f59e0b', light: '#fde68a', dark: '#92400e' },
+  { id: 'gala_pink', label: 'Gala Rosa', color: '#f43f5e', light: '#ffe4e6', dark: '#881337' },
+  { id: 'sky_blue', label: 'Cielo', color: '#0ea5e9', light: '#e0f2fe', dark: '#0c4a6e' },
+  { id: 'mint', label: 'Menta', color: '#10b981', light: '#d1fae5', dark: '#064e3b' },
+  { id: 'gold', label: 'Dorado', color: '#f59e0b', light: '#fef3c7', dark: '#78350f' },
 ];
 
 const ACC_OPTIONS = [
@@ -22,19 +22,18 @@ const ACC_OPTIONS = [
 ];
 
 const SHOE_OPTIONS = [
-  { id: 'red', label: 'Rojo', color: '#dc2626' },
-  { id: 'pink', label: 'Rosa', color: '#ec4899' },
-  { id: 'black', label: 'Negro', color: '#1e293b' },
-  { id: 'gold', label: 'Dorado', color: '#d97706' },
+  { id: 'red', label: 'Rojo', color: '#dc2626', light: '#fca5a5' },
+  { id: 'pink', label: 'Rosa', color: '#ec4899', light: '#f9a8d4' },
+  { id: 'black', label: 'Negro', color: '#1e293b', light: '#64748b' },
+  { id: 'gold', label: 'Dorado', color: '#d97706', light: '#fde047' },
 ];
 
-const getGoal = (level) => {
-  const h = HAIR_OPTIONS[level % HAIR_OPTIONS.length];
-  const d = DRESS_OPTIONS[(level * 2) % DRESS_OPTIONS.length];
-  const a = ACC_OPTIONS[(level * 3) % ACC_OPTIONS.length];
-  const s = SHOE_OPTIONS[(level + 1) % SHOE_OPTIONS.length];
-  return { hair: h, dress: d, acc: a, shoe: s };
-};
+const getGoal = (level) => ({
+  hair: HAIR_OPTIONS[level % HAIR_OPTIONS.length],
+  dress: DRESS_OPTIONS[(level * 2) % DRESS_OPTIONS.length],
+  acc: ACC_OPTIONS[(level * 3) % ACC_OPTIONS.length],
+  shoe: SHOE_OPTIONS[(level + 1) % SHOE_OPTIONS.length],
+});
 
 export default function FashionStudioGame({
   difficulty = 'normal',
@@ -52,7 +51,39 @@ export default function FashionStudioGame({
   const [shoe, setShoe] = useState(SHOE_OPTIONS[0]);
   const [feedback, setFeedback] = useState('');
 
+  const canvasRef = useRef(null);
+  const stateRef = useRef({
+    hair: HAIR_OPTIONS[0],
+    dress: DRESS_OPTIONS[0],
+    acc: ACC_OPTIONS[0],
+    shoe: SHOE_OPTIONS[0],
+    sparkles: [],
+    flash: 0,
+    spin: 0,
+    frame: 0,
+  });
+
   const goal = getGoal(level);
+
+  useEffect(() => {
+    const s = stateRef.current;
+    s.hair = hair;
+    s.dress = dress;
+    s.acc = acc;
+    s.shoe = shoe;
+    s.spin = 1; // pequeño efecto de pose al cambiar prenda
+    for (let i = 0; i < 10; i++) {
+      s.sparkles.push({
+        x: 0.35 + Math.random() * 0.3,
+        y: 0.3 + Math.random() * 0.45,
+        vy: -(0.002 + Math.random() * 0.004),
+        vx: (Math.random() - 0.5) * 0.004,
+        r: 2 + Math.random() * 4,
+        life: 35,
+        color: '#fef08a',
+      });
+    }
+  }, [hair, dress, acc, shoe]);
 
   const startGame = (selectedLvl = level) => {
     const safeLevel = Math.min(selectedLvl, maxUnlocked, 100);
@@ -63,8 +94,231 @@ export default function FashionStudioGame({
     setShoe(SHOE_OPTIONS[(safeLevel + 2) % SHOE_OPTIONS.length]);
     setTab('hair');
     setFeedback('');
+    stateRef.current.flash = 0;
     setMode('playing');
   };
+
+  useEffect(() => {
+    if (mode !== 'playing' && mode !== 'won') return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let animId;
+
+    const loop = () => {
+      const s = stateRef.current;
+      s.frame++;
+      if (s.spin > 0) s.spin = Math.max(0, s.spin - 0.08);
+      if (s.flash > 0) s.flash = Math.max(0, s.flash - 0.04);
+
+      const dpr = window.devicePixelRatio || 1;
+      const vw = canvas.clientWidth;
+      const vh = canvas.clientHeight;
+      if (vw === 0 || vh === 0) {
+        animId = requestAnimationFrame(loop);
+        return;
+      }
+      if (canvas.width !== Math.floor(vw * dpr) || canvas.height !== Math.floor(vh * dpr)) {
+        canvas.width = Math.floor(vw * dpr);
+        canvas.height = Math.floor(vh * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Fondo escenario glam con focos de luz 3D
+      const bg = ctx.createRadialGradient(vw / 2, vh * 0.35, 10, vw / 2, vh * 0.5, vh * 0.8);
+      bg.addColorStop(0, '#fdf2f8');
+      bg.addColorStop(0.45, '#db2777');
+      bg.addColorStop(1, '#3b0764');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, vw, vh);
+
+      // Haces de luz de pasarela en movimiento
+      ctx.save();
+      const sway = Math.sin(s.frame * 0.025) * 45;
+      const beam = ctx.createLinearGradient(vw / 2 - 90 + sway, 0, vw / 2, vh);
+      beam.addColorStop(0, 'rgba(255,255,255,0.28)');
+      beam.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(vw * 0.25 + sway, 0);
+      ctx.lineTo(vw * 0.35 + sway, 0);
+      ctx.lineTo(vw * 0.65, vh);
+      ctx.lineTo(vw * 0.35, vh);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      const cx = vw / 2;
+      const baseY = vh * 0.82;
+
+      // Plataforma circular 3D
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY + 12, 106, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const stageG = ctx.createLinearGradient(cx - 95, baseY - 12, cx + 95, baseY + 12);
+      stageG.addColorStop(0, '#fbcfe8');
+      stageG.addColorStop(0.5, '#ffffff');
+      stageG.addColorStop(1, '#f472b6');
+      ctx.fillStyle = stageG;
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY, 96, 19, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Modelo 3D con sutil balanceo
+      const scaleX = 1 - Math.sin(s.spin * Math.PI) * 0.14;
+      const bob = Math.sin(s.frame * 0.05) * 3;
+      ctx.save();
+      ctx.translate(cx, baseY - 4 + bob);
+      ctx.scale(scaleX, 1);
+
+      // Piernas con sombreado
+      const legG = ctx.createLinearGradient(-16, -65, 16, -12);
+      legG.addColorStop(0, '#ffedd5');
+      legG.addColorStop(1, '#fdba74');
+      ctx.fillStyle = legG;
+      ctx.fillRect(-16, -68, 12, 58);
+      ctx.fillRect(4, -68, 12, 58);
+
+      // Zapatos 3D con brillo
+      [-12, 10].forEach((sx) => {
+        const sg = ctx.createRadialGradient(sx - 2, -8, 1, sx, -5, 14);
+        sg.addColorStop(0, s.shoe.light);
+        sg.addColorStop(1, s.shoe.color);
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.roundRect(sx - 10, -14, 22, 14, 6);
+        ctx.fill();
+      });
+
+      // Cabello trasero voluminoso
+      const hairBack = ctx.createRadialGradient(0, -196, 12, 0, -172, 56);
+      hairBack.addColorStop(0, s.hair.light);
+      hairBack.addColorStop(0.5, s.hair.color);
+      hairBack.addColorStop(1, s.hair.dark);
+      ctx.fillStyle = hairBack;
+      ctx.beginPath();
+      ctx.roundRect(-42, -214, 84, 92, 40);
+      ctx.fill();
+
+      // Vestido de gala 3D con pliegues y reflejo de seda
+      const dg = ctx.createLinearGradient(-56, -140, 56, -24);
+      dg.addColorStop(0, s.dress.light);
+      dg.addColorStop(0.32, s.dress.color);
+      dg.addColorStop(0.8, s.dress.dark);
+      dg.addColorStop(1, s.dress.color);
+      ctx.fillStyle = dg;
+      ctx.beginPath();
+      ctx.moveTo(-20, -158);
+      ctx.lineTo(20, -158);
+      ctx.lineTo(62, -46);
+      ctx.quadraticCurveTo(0, -28, -62, -46);
+      ctx.closePath();
+      ctx.fill();
+
+      // Brillo de seda vertical
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath();
+      ctx.moveTo(-8, -152);
+      ctx.lineTo(4, -152);
+      ctx.lineTo(20, -40);
+      ctx.lineTo(-16, -40);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cinturón dorado
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.roundRect(-22, -128, 44, 8, 4);
+      ctx.fill();
+
+      // Cabeza y rostro 3D
+      const faceG = ctx.createRadialGradient(-8, -192, 4, 0, -184, 34);
+      faceG.addColorStop(0, '#fff7ed');
+      faceG.addColorStop(0.7, '#fed7aa');
+      faceG.addColorStop(1, '#fb923c');
+      ctx.fillStyle = faceG;
+      ctx.beginPath();
+      ctx.arc(0, -186, 29, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Flequillo brillante
+      ctx.fillStyle = s.hair.color;
+      ctx.beginPath();
+      ctx.arc(0, -194, 30, Math.PI, 0);
+      ctx.fill();
+
+      // Ojos / lentes
+      if (s.acc.id === 'glasses') {
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.roundRect(-20, -192, 17, 11, 4);
+        ctx.roundRect(3, -192, 17, 11, 4);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.fillRect(-16, -190, 6, 3);
+        ctx.fillRect(7, -190, 6, 3);
+      } else {
+        [-10, 10].forEach((ex) => {
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(ex, -185, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(ex - 1.5, -186.5, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      // Rubor y sonrisa
+      ctx.fillStyle = 'rgba(244,63,94,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(-15, -176, 5, 3, 0, 0, Math.PI * 2);
+      ctx.ellipse(15, -176, 5, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#e11d48';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, -178, 7, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+
+      // Accesorio superior
+      ctx.font = '32px serif';
+      ctx.textAlign = 'center';
+      if (s.acc.id === 'crown') ctx.fillText('👑', 0, -220);
+      if (s.acc.id === 'bow') ctx.fillText('🎀', 0, -216);
+      if (s.acc.id === 'flower') ctx.fillText('🌸', 22, -206);
+
+      ctx.restore();
+
+      // Partículas destellos
+      for (let i = s.sparkles.length - 1; i >= 0; i--) {
+        const sp = s.sparkles[i];
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        sp.life--;
+        ctx.fillStyle = sp.color;
+        ctx.globalAlpha = Math.max(0, sp.life / 35);
+        ctx.beginPath();
+        ctx.arc(sp.x * vw, sp.y * vh, sp.r, 0, Math.PI * 2);
+        ctx.fill();
+        if (sp.life <= 0) s.sparkles.splice(i, 1);
+      }
+      ctx.globalAlpha = 1;
+
+      // Flash de cámara al ganar
+      if (s.flash > 0) {
+        ctx.fillStyle = `rgba(255,255,255,${s.flash})`;
+        ctx.fillRect(0, 0, vw, vh);
+      }
+
+      animId = requestAnimationFrame(loop);
+    };
+
+    animId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(animId);
+  }, [mode]);
 
   const checkLook = useCallback(() => {
     let matches = 0;
@@ -75,10 +329,10 @@ export default function FashionStudioGame({
 
     const needed = difficulty === 'easy' ? 2 : difficulty === 'normal' ? 3 : 4;
     if (matches >= needed) {
-      const score = matches * 50 + level * 20;
+      stateRef.current.flash = 0.9;
       setMode('won');
       onSaveProgress?.({
-        score,
+        score: matches * 55 + level * 20,
         passedLevel: level,
         starsEarned: Math.min(3, Math.max(1, matches - 1)),
       });
@@ -93,7 +347,7 @@ export default function FashionStudioGame({
       <div style={menuScreenStyle}>
         <div style={menuCardStyle}>
           <div style={{ fontSize: '48px', marginBottom: '6px' }}>👗</div>
-          <h2 style={{ margin: 0, color: '#0f172a' }}>Estudio de Moda</h2>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Estudio de Moda PRO</h2>
           <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
             Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
           </p>
@@ -110,9 +364,7 @@ export default function FashionStudioGame({
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#db2777' }}>
-              ▶ Jugar Nivel {level}
-            </button>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#db2777' }}>▶ Jugar Nivel {level}</button>
             <button onClick={onBack} style={backBtn}>← Volver al catálogo</button>
           </div>
         </div>
@@ -124,22 +376,21 @@ export default function FashionStudioGame({
     <div style={playScreenStyle}>
       <div style={hudStyle}>
         <button onClick={() => setMode('menu')} style={exitBtn}>← Salir</button>
-        <span style={{ color: '#f9a8d4' }}>Nv. {level} • Moda</span>
-        <button onClick={checkLook} style={{ ...exitBtn, backgroundColor: '#db2777', borderColor: '#f472b6' }}>✨ Listo</button>
+        <span style={{ color: '#f9a8d4' }}>Nv. {level} • Pasarela 3D</span>
+        <button onClick={checkLook} style={{ ...exitBtn, backgroundColor: '#db2777', borderColor: '#f472b6' }}>📸 Foto</button>
       </div>
 
-      {/* Tarjeta de pedido del nivel */}
       <div style={{
-        margin: '6px 10px 0',
-        padding: '8px 12px',
-        borderRadius: '12px',
+        margin: '4px 8px',
+        padding: '6px 10px',
+        borderRadius: '10px',
         backgroundColor: 'rgba(255,255,255,0.1)',
         border: '1px solid rgba(244,114,182,0.5)',
-        fontSize: '12px',
+        fontSize: '11px',
         display: 'flex',
         flexWrap: 'wrap',
         justifyContent: 'center',
-        gap: '10px',
+        gap: '8px',
       }}>
         <span>Pelo: <strong>{goal.hair.label}</strong></span>
         <span>Vestido: <strong>{goal.dress.label}</strong></span>
@@ -147,101 +398,15 @@ export default function FashionStudioGame({
         <span>Zapatos: <strong>{goal.shoe.label}</strong></span>
       </div>
 
-      {feedback && (
-        <div style={{ margin: '6px 12px 0', fontSize: '12px', color: '#fde047', fontWeight: 'bold' }}>
-          {feedback}
-        </div>
-      )}
+      {feedback && <div style={{ fontSize: '12px', color: '#fde047', fontWeight: 'bold', marginBottom: '4px' }}>{feedback}</div>}
 
-      {/* Pasarela 3D con la modelo */}
-      <div style={{
-        flex: 1,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        position: 'relative',
-        background: 'radial-gradient(circle at 50% 35%, #fdf2f8 0%, #fbcfe8 48%, #9d174d 100%)',
-        margin: '8px 10px',
-        borderRadius: '22px',
-        boxShadow: 'inset 0 0 28px rgba(0,0,0,0.22)',
-        overflow: 'hidden',
-      }}>
-        {/* Base de pasarela */}
-        <div style={{
-          position: 'absolute',
-          bottom: '18px',
-          width: '150px',
-          height: '26px',
-          borderRadius: '50%',
-          background: 'radial-gradient(ellipse, rgba(0,0,0,0.35), transparent 72%)',
-        }} />
-
-        <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          {/* Accesorio superior */}
-          {acc.id === 'crown' && <div style={{ fontSize: '30px', marginBottom: '-10px', zIndex: 4 }}>👑</div>}
-          {acc.id === 'bow' && <div style={{ fontSize: '28px', marginBottom: '-10px', zIndex: 4 }}>🎀</div>}
-          {acc.id === 'flower' && <div style={{ fontSize: '28px', marginBottom: '-10px', zIndex: 4 }}>🌸</div>}
-
-          {/* Cabello y cabeza 3D */}
-          <div style={{
-            width: '74px',
-            height: '74px',
-            borderRadius: '50%',
-            background: `radial-gradient(circle at 32% 28%, ${hair.light}, ${hair.color} 60%, ${hair.dark})`,
-            boxShadow: '0 6px 14px rgba(0,0,0,0.25)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 2,
-          }}>
-            <div style={{
-              width: '50px',
-              height: '52px',
-              borderRadius: '50%',
-              background: 'radial-gradient(circle at 35% 30%, #ffedd5, #fed7aa 65%, #f59e0b)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginTop: '6px',
-              position: 'relative',
-            }}>
-              {acc.id === 'glasses' ? (
-                <div style={{ fontSize: '24px', lineHeight: 1 }}>🕶️</div>
-              ) : (
-                <div style={{ display: 'flex', gap: '12px', marginBottom: '4px' }}>
-                  <div style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#1e293b' }} />
-                  <div style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#1e293b' }} />
-                </div>
-              )}
-              <div style={{ width: '14px', height: '6px', borderBottom: '2.5px solid #e11d48', borderRadius: '0 0 10px 10px' }} />
-            </div>
-          </div>
-
-          {/* Vestido 3D con volumen */}
-          <div style={{
-            width: '104px',
-            height: '120px',
-            marginTop: '-6px',
-            borderRadius: '26px 26px 14px 14px',
-            clipPath: 'polygon(28% 0%, 72% 0%, 100% 100%, 0% 100%)',
-            background: `linear-gradient(125deg, ${dress.light} 0%, ${dress.color} 45%, ${dress.dark} 100%)`,
-            boxShadow: '0 10px 22px rgba(0,0,0,0.3)',
-            zIndex: 1,
-          }} />
-
-          {/* Zapatos 3D */}
-          <div style={{ display: 'flex', gap: '18px', marginTop: '-2px' }}>
-            <div style={{ width: '24px', height: '14px', borderRadius: '8px 8px 4px 4px', backgroundColor: shoe.color, boxShadow: '0 3px 6px rgba(0,0,0,0.35)' }} />
-            <div style={{ width: '24px', height: '14px', borderRadius: '8px 8px 4px 4px', backgroundColor: shoe.color, boxShadow: '0 3px 6px rgba(0,0,0,0.35)' }} />
-          </div>
-        </div>
+      <div style={{ position: 'relative', flex: 1, width: '100%', overflow: 'hidden' }}>
+        <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
       </div>
 
-      {/* Controles inferiores por pestañas */}
       {mode === 'playing' && (
-        <div style={{ padding: '6px 10px 12px', backgroundColor: '#0f172a' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', marginBottom: '8px' }}>
+        <div style={{ padding: '6px 8px 12px', backgroundColor: '#0f172a' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px', marginBottom: '6px' }}>
             {[
               { id: 'hair', label: '💇 Pelo' },
               { id: 'dress', label: '👗 Vestido' },
@@ -267,18 +432,10 @@ export default function FashionStudioGame({
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
-            {tab === 'hair' && HAIR_OPTIONS.map((o) => (
-              <button key={o.id} onClick={() => setHair(o)} style={optBtn(hair.id === o.id, o.color)}>{o.label}</button>
-            ))}
-            {tab === 'dress' && DRESS_OPTIONS.map((o) => (
-              <button key={o.id} onClick={() => setDress(o)} style={optBtn(dress.id === o.id, o.color)}>{o.label}</button>
-            ))}
-            {tab === 'acc' && ACC_OPTIONS.map((o) => (
-              <button key={o.id} onClick={() => setAcc(o)} style={optBtn(acc.id === o.id, '#db2777')}>{o.label}</button>
-            ))}
-            {tab === 'shoe' && SHOE_OPTIONS.map((o) => (
-              <button key={o.id} onClick={() => setShoe(o)} style={optBtn(shoe.id === o.id, o.color)}>{o.label}</button>
-            ))}
+            {tab === 'hair' && HAIR_OPTIONS.map((o) => <button key={o.id} onClick={() => setHair(o)} style={optBtn(hair.id === o.id, o.color)}>{o.label}</button>)}
+            {tab === 'dress' && DRESS_OPTIONS.map((o) => <button key={o.id} onClick={() => setDress(o)} style={optBtn(dress.id === o.id, o.color)}>{o.label}</button>)}
+            {tab === 'acc' && ACC_OPTIONS.map((o) => <button key={o.id} onClick={() => setAcc(o)} style={optBtn(acc.id === o.id, '#db2777')}>{o.label}</button>)}
+            {tab === 'shoe' && SHOE_OPTIONS.map((o) => <button key={o.id} onClick={() => setShoe(o)} style={optBtn(shoe.id === o.id, o.color)}>{o.label}</button>)}
           </div>
         </div>
       )}
@@ -286,16 +443,12 @@ export default function FashionStudioGame({
       {mode === 'won' && (
         <div style={{ padding: '12px', backgroundColor: '#0f172a' }}>
           <p style={{ fontWeight: 'bold', fontSize: '16px', color: '#f9a8d4', margin: '0 0 8px' }}>
-            ¡Look perfecto en Nivel {level}! ✨
+            ¡Portada de revista en Nivel {level}! 📸✨
           </p>
           {level < 100 ? (
-            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 22px' }}>
-              Siguiente Nivel ({level + 1}) →
-            </button>
+            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 22px' }}>Siguiente Nivel ({level + 1}) →</button>
           ) : (
-            <button onClick={() => startGame(1)} style={{ ...primaryBtn, backgroundColor: '#db2777', padding: '12px 22px' }}>
-              🔄 Jugar de nuevo
-            </button>
+            <button onClick={() => startGame(1)} style={{ ...primaryBtn, backgroundColor: '#db2777', padding: '12px 22px' }}>🔄 Jugar de nuevo</button>
           )}
         </div>
       )}
