@@ -1,168 +1,98 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 
-const GRID_SIZE = 18;
+const WORLD_W = 800;
+const WORLD_H = 800;
 
-const SPEED_MAP = {
-  easy: 190,
-  normal: 130,
-  hard: 85,
+const DIFF_CFG = {
+  easy: { baseSpeed: 2.3, boostSpeed: 4.1, walls: 2, targetBase: 6 },
+  normal: { baseSpeed: 2.9, boostSpeed: 5.0, walls: 4, targetBase: 9 },
+  hard: { baseSpeed: 3.6, boostSpeed: 6.0, walls: 6, targetBase: 12 },
 };
 
-const getObstacles = (level) => {
-  const obs = [];
-  if (level >= 3) {
-    const count = Math.min(20, Math.floor(level / 2));
-    for (let i = 0; i < count; i++) {
-      const x = (i * 5 + level * 3) % GRID_SIZE;
-      const y = (i * 7 + level * 2) % GRID_SIZE;
-      const safeJ1 = x < 6 && y < 6;
-      const safeJ2 = x > GRID_SIZE - 7 && y > GRID_SIZE - 7;
-      if (!safeJ1 && !safeJ2) {
-        obs.push({ x, y });
-      }
+const createWalls = (count, level) => {
+  const walls = [];
+  for (let i = 0; i < count; i++) {
+    const horiz = (i + level) % 2 === 0;
+    const w = horiz ? 90 + (i % 3) * 28 : 24;
+    const h = horiz ? 24 : 90 + (i % 3) * 28;
+    let x = 100 + ((i * 197 + level * 73) % (WORLD_W - 240));
+    let y = 100 + ((i * 251 + level * 41) % (WORLD_H - 240));
+    // Evitar bloquear el centro donde nace la serpiente
+    if (Math.hypot(x + w / 2 - WORLD_W / 2, y + h / 2 - WORLD_H / 2) < 130) {
+      x = x < WORLD_W / 2 ? 90 : WORLD_W - w - 90;
+    }
+    walls.push({ x, y, w, h });
+  }
+  return walls;
+};
+
+const spawnFood = (walls, isGolden = false) => {
+  for (let tries = 0; tries < 60; tries++) {
+    const x = 60 + Math.random() * (WORLD_W - 120);
+    const y = 60 + Math.random() * (WORLD_H - 120);
+    const insideWall = walls.some(
+      (w) => x > w.x - 24 && x < w.x + w.w + 24 && y > w.y - 24 && y < w.y + w.h + 24
+    );
+    if (!insideWall) {
+      return {
+        x,
+        y,
+        vx: isGolden ? (Math.random() - 0.5) * 2.2 : 0,
+        vy: isGolden ? (Math.random() - 0.5) * 2.2 : 0,
+        r: isGolden ? 12 : 10,
+        golden: isGolden,
+        color: isGolden ? '#facc15' : '#ef4444',
+        light: isGolden ? '#fef9c3' : '#fca5a5',
+        dark: isGolden ? '#854d0e' : '#7f1d1d',
+      };
     }
   }
-  return obs;
+  return { x: 120, y: 120, vx: 0, vy: 0, r: 10, golden: false, color: '#ef4444', light: '#fca5a5', dark: '#7f1d1d' };
 };
 
-const getRandomFood = (snake1, snake2, obstacles) => {
-  let food;
-  let attempts = 0;
-  while (attempts < 200) {
-    food = {
-      x: Math.floor(Math.random() * GRID_SIZE),
-      y: Math.floor(Math.random() * GRID_SIZE),
-    };
-    const onS1 = snake1.some((s) => s.x === food.x && s.y === food.y);
-    const onS2 = snake2.some((s) => s.x === food.x && s.y === food.y);
-    const onObs = obstacles.some((o) => o.x === food.x && o.y === food.y);
-    if (!onS1 && !onS2 && !onObs) return food;
-    attempts++;
-  }
-  return { x: 9, y: 9 };
-};
-
-export default function SnakeGame({
+export default function SnakeProGame({
   difficulty = 'normal',
   stats = { maxLevel: 1, record: 0, stars: 0 },
   onSaveProgress,
   onBack,
 }) {
+  const cfg = DIFF_CFG[difficulty] || DIFF_CFG.normal;
   const maxUnlocked = stats.maxLevel || 1;
+
   const [mode, setMode] = useState('menu');
-  const [isTwoPlayers, setIsTwoPlayers] = useState(false);
   const [level, setLevel] = useState(maxUnlocked);
+  const [eaten, setEaten] = useState(0);
+  const [score, setScore] = useState(0);
+  const [joyUI, setJoyUI] = useState({ dx: 0, dy: 0 });
+  const [boosting, setBoosting] = useState(false);
 
-  const [snake1, setSnake1] = useState([{ x: 3, y: 3 }, { x: 2, y: 3 }]);
-  const [dir1, setDir1] = useState({ x: 1, y: 0 });
-  const [score1, setScore1] = useState(0);
+  const canvasRef = useRef(null);
+  const joyOriginRef = useRef(null);
+  const stateRef = useRef({
+    points: [],
+    angle: 0,
+    targetAngle: null,
+    length: 16,
+    boosting: false,
+    walls: [],
+    foods: [],
+    particles: [],
+    eaten: 0,
+    score: 0,
+    frame: 0,
+    running: false,
+  });
 
-  const [snake2, setSnake2] = useState([{ x: 14, y: 14 }, { x: 15, y: 14 }]);
-  const [dir2, setDir2] = useState({ x: -1, y: 0 });
-  const [score2, setScore2] = useState(0);
-
-  const [obstacles, setObstacles] = useState([]);
-  const [food, setFood] = useState({ x: 9, y: 9 });
-  const [winnerText, setWinnerText] = useState('');
-
-  const touchesRef = useRef({});
-  const containerRef = useRef(null);
-
-  const targetScore = 5 + Math.floor(level * 0.5);
-
-  const setDir1Safe = useCallback((newDir) => {
-    setDir1((d) => {
-      if (newDir.x !== 0 && d.x === -newDir.x) return d;
-      if (newDir.y !== 0 && d.y === -newDir.y) return d;
-      return newDir;
-    });
-  }, []);
-
-  const setDir2Safe = useCallback((newDir) => {
-    setDir2((d) => {
-      if (newDir.x !== 0 && d.x === -newDir.x) return d;
-      if (newDir.y !== 0 && d.y === -newDir.y) return d;
-      return newDir;
-    });
-  }, []);
-
-  const startGame = (twoPlayers, selectedLvl = level) => {
-    const safeLevel = Math.min(selectedLvl, maxUnlocked + 1, 100);
-    const newObs = getObstacles(safeLevel);
-    const initS1 = [{ x: 3, y: 3 }, { x: 2, y: 3 }];
-    const initS2 = twoPlayers ? [{ x: 14, y: 14 }, { x: 15, y: 14 }] : [];
-
-    setIsTwoPlayers(twoPlayers);
-    setLevel(safeLevel);
-    setObstacles(newObs);
-    setSnake1(initS1);
-    setDir1({ x: 1, y: 0 });
-    setScore1(0);
-    setSnake2(initS2);
-    setDir2({ x: -1, y: 0 });
-    setScore2(0);
-    setFood(getRandomFood(initS1, initS2, newObs));
-    setWinnerText('');
-    touchesRef.current = {};
-    setMode('playing');
-  };
-
-  const handleTouchStart = (e) => {
-    if (mode !== 'playing') return;
-    const rect = containerRef.current?.getBoundingClientRect();
-    const midY = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
-
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
-      touchesRef.current[t.identifier] = {
-        x: t.clientX,
-        y: t.clientY,
-        player: isTwoPlayers && t.clientY < midY ? 2 : 1,
-      };
-    }
-  };
-
-  const handleTouchMove = (e) => {
-    if (mode !== 'playing') return;
-    const minSwipe = 18;
-
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
-      const start = touchesRef.current[t.identifier];
-      if (!start) continue;
-
-      const dx = t.clientX - start.x;
-      const dy = t.clientY - start.y;
-
-      if (Math.abs(dx) >= minSwipe || Math.abs(dy) >= minSwipe) {
-        let newDir;
-        if (Math.abs(dx) > Math.abs(dy)) {
-          newDir = dx > 0 ? { x: 1, y: 0 } : { x: -1, y: 0 };
-        } else {
-          newDir = dy > 0 ? { x: 0, y: 1 } : { x: 0, y: -1 };
-        }
-        if (start.player === 2) setDir2Safe(newDir);
-        else setDir1Safe(newDir);
-
-        start.x = t.clientX;
-        start.y = t.clientY;
-      }
-    }
-  };
-
-  const handleTouchEnd = (e) => {
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      delete touchesRef.current[e.changedTouches[i].identifier];
-    }
-  };
+  const targetCount = cfg.targetBase + Math.floor(level * 0.5);
 
   const finishGame = useCallback(
-    (status, text, finalScore) => {
-      setWinnerText(text);
+    (status, finalScore) => {
+      stateRef.current.running = false;
+      setBoosting(false);
       setMode(status);
       const isWin = status === 'won';
       onSaveProgress?.({
-        score: finalScore * 10,
+        score: finalScore,
         passedLevel: isWin ? level : null,
         starsEarned: isWin ? 3 : 0,
       });
@@ -170,67 +100,337 @@ export default function SnakeGame({
     [level, onSaveProgress]
   );
 
+  const startGame = (selectedLvl = level) => {
+    const safeLevel = Math.min(selectedLvl, maxUnlocked, 100);
+    const walls = createWalls(cfg.walls, safeLevel);
+    const startPoints = [];
+    for (let i = 0; i < 18; i++) {
+      startPoints.push({ x: WORLD_W / 2 - i * 4, y: WORLD_H / 2 });
+    }
+    stateRef.current = {
+      points: startPoints,
+      angle: 0,
+      targetAngle: null,
+      length: 18,
+      boosting: false,
+      walls,
+      foods: [
+        spawnFood(walls, false),
+        spawnFood(walls, false),
+        spawnFood(walls, true), // presa dorada móvil
+      ],
+      particles: [],
+      eaten: 0,
+      score: 0,
+      frame: 0,
+      running: true,
+    };
+    setLevel(safeLevel);
+    setEaten(0);
+    setScore(0);
+    setJoyUI({ dx: 0, dy: 0 });
+    setBoosting(false);
+    setMode('playing');
+  };
+
   useEffect(() => {
     if (mode !== 'playing') return;
-    const baseSpeed = SPEED_MAP[difficulty] || 130;
-    const speed = Math.max(55, baseSpeed - Math.floor(level / 3));
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let animId;
 
-    const timer = setInterval(() => {
-      setSnake1((prevS1) => {
-        const head1 = { x: prevS1[0].x + dir1.x, y: prevS1[0].y + dir1.y };
-        const hitWall1 = head1.x < 0 || head1.x >= GRID_SIZE || head1.y < 0 || head1.y >= GRID_SIZE;
-        const hitObs1 = obstacles.some((o) => o.x === head1.x && o.y === head1.y);
-        const hitSelf1 = prevS1.some((s) => s.x === head1.x && s.y === head1.y);
-        const hitS2 = isTwoPlayers && snake2.some((s) => s.x === head1.x && s.y === head1.y);
+    const loop = () => {
+      const s = stateRef.current;
+      if (!s.running) return;
+      s.frame++;
 
-        if (hitWall1 || hitObs1 || hitSelf1 || hitS2) {
-          finishGame('gameover', isTwoPlayers ? '¡Gana Jugador 2!' : '¡Chocaste! Intenta de nuevo', score1);
-          return prevS1;
+      const dpr = window.devicePixelRatio || 1;
+      const vw = canvas.clientWidth;
+      const vh = canvas.clientHeight;
+      if (vw === 0 || vh === 0) {
+        animId = requestAnimationFrame(loop);
+        return;
+      }
+      if (canvas.width !== Math.floor(vw * dpr) || canvas.height !== Math.floor(vh * dpr)) {
+        canvas.width = Math.floor(vw * dpr);
+        canvas.height = Math.floor(vh * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Dirección 100% manual desde el joystick
+      if (s.targetAngle !== null) {
+        let diff = s.targetAngle - s.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        s.angle += diff * 0.22;
+      }
+
+      const speed = s.boosting ? cfg.boostSpeed : cfg.baseSpeed;
+      const head = s.points[0];
+      const nx = head.x + Math.cos(s.angle) * speed;
+      const ny = head.y + Math.sin(s.angle) * speed;
+
+      // Colisión con bordes del mapa
+      if (nx < 16 || nx > WORLD_W - 16 || ny < 16 || ny > WORLD_H - 16) {
+        finishGame('gameover', s.score);
+        return;
+      }
+
+      // Colisión con muros 3D
+      const hitWall = s.walls.some(
+        (w) => nx > w.x - 10 && nx < w.x + w.w + 10 && ny > w.y - 10 && ny < w.y + w.h + 10
+      );
+      if (hitWall) {
+        finishGame('gameover', s.score);
+        return;
+      }
+
+      // Colisión con su propio cuerpo (omitiendo el cuello)
+      for (let i = 14; i < s.points.length; i++) {
+        const pt = s.points[i];
+        if (Math.hypot(nx - pt.x, ny - pt.y) < 11) {
+          finishGame('gameover', s.score);
+          return;
         }
+      }
 
-        const newS1 = [head1, ...prevS1];
-        if (head1.x === food.x && head1.y === food.y) {
-          const nextScore = score1 + 1;
-          setScore1(nextScore);
-          if (!isTwoPlayers && nextScore >= targetScore) {
-            finishGame('won', `¡Nivel ${level} superado!`, nextScore);
-            return newS1;
-          }
-          setFood(getRandomFood(newS1, snake2, obstacles));
-        } else {
-          newS1.pop();
+      s.points.unshift({ x: nx, y: ny });
+      // Ajustar largo real
+      while (s.points.length > s.length) {
+        s.points.pop();
+      }
+
+      // Mover presas doradas (huyen del jugador)
+      s.foods.forEach((f) => {
+        if (!f.golden) return;
+        const distToHead = Math.hypot(f.x - nx, f.y - ny);
+        if (distToHead < 130 && distToHead > 1) {
+          f.vx += ((f.x - nx) / distToHead) * 0.14;
+          f.vy += ((f.y - ny) / distToHead) * 0.14;
         }
-        return newS1;
+        const spd = Math.hypot(f.vx, f.vy);
+        if (spd > 2.1) {
+          f.vx = (f.vx / spd) * 2.1;
+          f.vy = (f.vy / spd) * 2.1;
+        }
+        f.x += f.vx;
+        f.y += f.vy;
+        if (f.x < 35 || f.x > WORLD_W - 35) f.vx = -f.vx;
+        if (f.y < 35 || f.y > WORLD_H - 35) f.vy = -f.vy;
       });
 
-      if (isTwoPlayers) {
-        setSnake2((prevS2) => {
-          if (prevS2.length === 0) return prevS2;
-          const head2 = { x: prevS2[0].x + dir2.x, y: prevS2[0].y + dir2.y };
-          const hitWall2 = head2.x < 0 || head2.x >= GRID_SIZE || head2.y < 0 || head2.y >= GRID_SIZE;
-          const hitObs2 = obstacles.some((o) => o.x === head2.x && o.y === head2.y);
-          const hitSelf2 = prevS2.some((s) => s.x === head2.x && s.y === head2.y);
-          const hitS1 = snake1.some((s) => s.x === head2.x && s.y === head2.y);
+      // Comer frutas / presas
+      for (let i = s.foods.length - 1; i >= 0; i--) {
+        const f = s.foods[i];
+        if (Math.hypot(nx - f.x, ny - f.y) < f.r + 14) {
+          const pts = f.golden ? 50 : 20;
+          s.score += pts;
+          s.eaten += 1;
+          s.length += f.golden ? 7 : 5;
+          setScore(s.score);
+          setEaten(s.eaten);
 
-          if (hitWall2 || hitObs2 || hitSelf2 || hitS1) {
-            finishGame('gameover', '¡Gana Jugador 1!', score1);
-            return prevS2;
+          for (let k = 0; k < 10; k++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 1.5 + Math.random() * 2.8;
+            s.particles.push({
+              x: f.x, y: f.y,
+              vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+              r: 3 + Math.random() * 3,
+              color: f.color,
+              life: 24,
+            });
           }
 
-          const newS2 = [head2, ...prevS2];
-          if (head2.x === food.x && head2.y === food.y) {
-            setScore2((s) => s + 1);
-            setFood(getRandomFood(snake1, newS2, obstacles));
-          } else {
-            newS2.pop();
+          s.foods.splice(i, 1);
+          s.foods.push(spawnFood(s.walls, f.golden));
+
+          if (s.eaten >= targetCount) {
+            finishGame('won', s.score + level * 25);
+            return;
           }
-          return newS2;
-        });
+        }
       }
-    }, speed);
 
-    return () => clearInterval(timer);
-  }, [mode, dir1, dir2, food, obstacles, isTwoPlayers, snake1, snake2, score1, difficulty, level, targetScore, finishGame]);
+      // Cámara centrada en la cabeza
+      const camX = nx - vw / 2;
+      const camY = ny - vh / 2;
+
+      // Fondo oscuro elegante
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, vw, vh);
+
+      ctx.save();
+      ctx.translate(-camX, -camY);
+
+      // Arena con cuadrícula suave
+      const bg = ctx.createRadialGradient(WORLD_W / 2, WORLD_H / 2, 40, WORLD_W / 2, WORLD_H / 2, 560);
+      bg.addColorStop(0, '#0f172a');
+      bg.addColorStop(1, '#1e293b');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      ctx.strokeStyle = 'rgba(148,163,184,0.1)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx <= WORLD_W; gx += 40) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, WORLD_H);
+        ctx.stroke();
+      }
+      for (let gy = 0; gy <= WORLD_H; gy += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(WORLD_W, gy);
+        ctx.stroke();
+      }
+
+      // Borde neón de la arena
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(2, 2, WORLD_W - 4, WORLD_H - 4);
+
+      // Muros 3D con sombra
+      s.walls.forEach((w) => {
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.roundRect(w.x + 5, w.y + 7, w.w, w.h, 8);
+        ctx.fill();
+
+        const wg = ctx.createLinearGradient(w.x, w.y, w.x, w.y + w.h);
+        wg.addColorStop(0, '#94a3b8');
+        wg.addColorStop(0.5, '#475569');
+        wg.addColorStop(1, '#1e293b');
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.roundRect(w.x, w.y, w.w, w.h, 8);
+        ctx.fill();
+      });
+
+      // Comida 3D con brillo
+      s.foods.forEach((f) => {
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath();
+        ctx.arc(f.x + 2, f.y + 4, f.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        const fg = ctx.createRadialGradient(f.x - 3, f.y - 3, 2, f.x, f.y, f.r);
+        fg.addColorStop(0, f.light);
+        fg.addColorStop(0.55, f.color);
+        fg.addColorStop(1, f.dark);
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Cuerpo 3D de la serpiente (de cola a cabeza)
+      for (let i = s.points.length - 1; i >= 0; i--) {
+        const pt = s.points[i];
+        const ratio = 1 - i / Math.max(1, s.points.length);
+        const r = 7 + ratio * 7;
+
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.beginPath();
+        ctx.arc(pt.x + 2, pt.y + 4, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        const sg = ctx.createRadialGradient(pt.x - 3, pt.y - 3, 1, pt.x, pt.y, r);
+        if (s.boosting) {
+          sg.addColorStop(0, '#fef08a');
+          sg.addColorStop(0.55, '#22c55e');
+          sg.addColorStop(1, '#14532d');
+        } else {
+          sg.addColorStop(0, '#86efac');
+          sg.addColorStop(0.55, '#16a34a');
+          sg.addColorStop(1, '#052e16');
+        }
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Cabeza con ojos y lengua bífida
+      const h = s.points[0];
+      ctx.save();
+      ctx.translate(h.x, h.y);
+      ctx.rotate(s.angle);
+
+      if (s.frame % 30 < 12) {
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(12, 0);
+        ctx.lineTo(22, 0);
+        ctx.lineTo(26, -3);
+        ctx.moveTo(22, 0);
+        ctx.lineTo(26, 3);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(5, -6, 3.8, 0, Math.PI * 2);
+      ctx.arc(5, 6, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(6.5, -6, 1.9, 0, Math.PI * 2);
+      ctx.arc(6.5, 6, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Partículas
+      for (let i = s.particles.length - 1; i >= 0; i--) {
+        const p = s.particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life--;
+        ctx.globalAlpha = Math.max(0, p.life / 24);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        if (p.life <= 0) s.particles.splice(i, 1);
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.restore();
+      animId = requestAnimationFrame(loop);
+    };
+
+    animId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(animId);
+  }, [mode, cfg, level, targetCount, finishGame]);
+
+  const onJoyStart = (e) => {
+    e.stopPropagation();
+    const t = e.touches ? e.touches[0] : e;
+    joyOriginRef.current = { x: t.clientX, y: t.clientY };
+  };
+  const onJoyMove = (e) => {
+    e.stopPropagation();
+    if (!joyOriginRef.current) return;
+    const t = e.touches ? e.touches[0] : e;
+    const maxR = 36;
+    let dx = t.clientX - joyOriginRef.current.x;
+    let dy = t.clientY - joyOriginRef.current.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 6) {
+      stateRef.current.targetAngle = Math.atan2(dy, dx);
+    }
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    setJoyUI({ dx, dy });
+  };
+  const onJoyEnd = () => {
+    joyOriginRef.current = null;
+    setJoyUI({ dx: 0, dy: 0 });
+  };
 
   if (mode === 'menu') {
     const canGoNext = level < maxUnlocked;
@@ -238,12 +438,12 @@ export default function SnakeGame({
       <div style={menuScreenStyle}>
         <div style={menuCardStyle}>
           <div style={{ fontSize: '48px', marginBottom: '6px' }}>🐍</div>
-          <h2 style={{ margin: 0, color: '#0f172a' }}>Snake Neo</h2>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Snake 360° PRO</h2>
           <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
-            Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
+            Control manual 360° • Turbo • Presas móviles
           </p>
-          <p style={{ margin: '0 0 16px', fontSize: '12px', color: '#0284c7', fontWeight: 'bold' }}>
-            🔓 Desbloqueados: {maxUnlocked} / 100
+          <p style={{ margin: '0 0 14px', fontSize: '12px', color: '#16a34a', fontWeight: 'bold' }}>
+            🔓 Desbloqueados: {maxUnlocked} / 100 • Récord: {stats.record}
           </p>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '18px' }}>
@@ -255,8 +455,7 @@ export default function SnakeGame({
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <button onClick={() => startGame(false, level)} style={{ ...primaryBtn, backgroundColor: '#16a34a' }}>▶ Jugar Nivel {level} (1J)</button>
-            <button onClick={() => startGame(true, level)} style={{ ...primaryBtn, backgroundColor: '#7c3aed' }}>👥 Duelo (2 Jugadores)</button>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#16a34a' }}>▶ Jugar Nivel {level}</button>
             <button onClick={onBack} style={backBtn}>← Volver al catálogo</button>
           </div>
         </div>
@@ -265,113 +464,85 @@ export default function SnakeGame({
   }
 
   return (
-    <div
-      ref={containerRef}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchEnd}
-      style={playScreenStyle}
-    >
+    <div style={playScreenStyle}>
       <div style={hudStyle}>
-        <button onClick={() => setMode('menu')} style={exitBtn}>← Salir</button>
-        <span>Nv. {level}</span>
-        {isTwoPlayers ? (
-          <span>
-            <span style={{ color: '#4ade80' }}>J1: {score1}</span> | <span style={{ color: '#c084fc' }}>J2: {score2}</span>
-          </span>
-        ) : (
-          <span style={{ color: '#38bdf8' }}>🍎 {score1}/{targetScore}</span>
+        <button onClick={() => { stateRef.current.running = false; setMode('menu'); }} style={exitBtn}>← Salir</button>
+        <span>Nv. {level} • 🍎 {eaten}/{targetCount}</span>
+        <span style={{ color: '#4ade80' }}>{score} pts</span>
+      </div>
+
+      <div style={{ position: 'relative', flex: 1, width: '100%', overflow: 'hidden' }}>
+        <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }} />
+
+        {mode === 'playing' && (
+          <>
+            {/* Joystick 360° */}
+            <div
+              onTouchStart={onJoyStart}
+              onTouchMove={onJoyMove}
+              onTouchEnd={onJoyEnd}
+              onTouchCancel={onJoyEnd}
+              style={{
+                position: 'absolute',
+                bottom: '20px',
+                left: '20px',
+                width: '100px',
+                height: '100px',
+                borderRadius: '50%',
+                backgroundColor: 'rgba(15,23,42,0.45)',
+                border: '2px solid rgba(255,255,255,0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                touchAction: 'none',
+              }}
+            >
+              <div style={{
+                width: '42px',
+                height: '42px',
+                borderRadius: '50%',
+                backgroundColor: 'rgba(74,222,128,0.85)',
+                transform: `translate(${joyUI.dx}px, ${joyUI.dy}px)`,
+                boxShadow: '0 4px 10px rgba(0,0,0,0.4)',
+              }} />
+            </div>
+
+            {/* Botón Turbo */}
+            <button
+              onPointerDown={() => { stateRef.current.boosting = true; setBoosting(true); }}
+              onPointerUp={() => { stateRef.current.boosting = false; setBoosting(false); }}
+              onPointerLeave={() => { stateRef.current.boosting = false; setBoosting(false); }}
+              onPointerCancel={() => { stateRef.current.boosting = false; setBoosting(false); }}
+              style={{
+                position: 'absolute',
+                bottom: '28px',
+                right: '20px',
+                width: '74px',
+                height: '74px',
+                borderRadius: '50%',
+                border: boosting ? '3px solid #fef08a' : '2px solid rgba(255,255,255,0.55)',
+                backgroundColor: boosting ? 'rgba(234,179,8,0.85)' : 'rgba(15,23,42,0.55)',
+                color: '#ffffff',
+                fontSize: '26px',
+                fontWeight: 'bold',
+                touchAction: 'none',
+              }}
+            >
+              ⚡
+            </button>
+          </>
         )}
       </div>
 
-      {isTwoPlayers && mode === 'playing' && (
-        <div style={{ fontSize: '11px', color: '#c084fc', fontWeight: 'bold', transform: 'rotate(180deg)' }}>
-          Desliza aquí (Jugador 2)
-        </div>
-      )}
-
-      {/* Tablero 3D a ancho completo */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: `repeat(${GRID_SIZE}, 1fr)`,
-        width: 'min(96vw, 72dvh)',
-        aspectRatio: '1 / 1',
-        margin: '0 auto',
-        background: 'radial-gradient(circle at 50% 40%, #1e293b 0%, #0f172a 100%)',
-        borderRadius: '16px',
-        overflow: 'hidden',
-        border: '3px solid #22c55e',
-        boxShadow: '0 12px 30px rgba(0,0,0,0.55), inset 0 0 18px rgba(34,197,94,0.18)',
-      }}>
-        {Array.from({ length: GRID_SIZE * GRID_SIZE }).map((_, idx) => {
-          const x = idx % GRID_SIZE;
-          const y = Math.floor(idx / GRID_SIZE);
-          const s1Idx = snake1.findIndex((s) => s.x === x && s.y === y);
-          const s2Idx = isTwoPlayers ? snake2.findIndex((s) => s.x === x && s.y === y) : -1;
-          const isFood = food.x === x && food.y === y;
-          const isObs = obstacles.some((o) => o.x === x && o.y === y);
-
-          let cellBg = 'transparent';
-          let radius = '4px';
-          let shadow = 'none';
-          let transform = 'scale(0.94)';
-
-          if (isObs) {
-            cellBg = 'linear-gradient(145deg, #94a3b8, #475569 55%, #1e293b)';
-            shadow = 'inset 0 2px 3px rgba(255,255,255,0.35), 0 3px 5px rgba(0,0,0,0.5)';
-            radius = '5px';
-          } else if (isFood) {
-            cellBg = 'radial-gradient(circle at 32% 30%, #fecaca, #ef4444 45%, #7f1d1d 100%)';
-            radius = '50%';
-            shadow = '0 0 10px rgba(239,68,68,0.75), 0 3px 4px rgba(0,0,0,0.4)';
-            transform = 'scale(0.88)';
-          } else if (s1Idx >= 0) {
-            const isHead = s1Idx === 0;
-            cellBg = isHead
-              ? 'radial-gradient(circle at 32% 30%, #bbf7d0, #22c55e 50%, #14532d 100%)'
-              : 'radial-gradient(circle at 35% 30%, #86efac, #16a34a 55%, #14532d 100%)';
-            radius = isHead ? '45%' : '35%';
-            shadow = '0 2px 5px rgba(0,0,0,0.45), inset 0 1px 2px rgba(255,255,255,0.35)';
-            transform = isHead ? 'scale(1.02)' : 'scale(0.92)';
-          } else if (s2Idx >= 0) {
-            const isHead = s2Idx === 0;
-            cellBg = isHead
-              ? 'radial-gradient(circle at 32% 30%, #f3e8ff, #a855f7 50%, #581c87 100%)'
-              : 'radial-gradient(circle at 35% 30%, #d8b4fe, #9333ea 55%, #581c87 100%)';
-            radius = isHead ? '45%' : '35%';
-            shadow = '0 2px 5px rgba(0,0,0,0.45), inset 0 1px 2px rgba(255,255,255,0.35)';
-            transform = isHead ? 'scale(1.02)' : 'scale(0.92)';
-          }
-
-          return (
-            <div
-              key={idx}
-              style={{
-                border: '1px solid rgba(255,255,255,0.025)',
-                background: cellBg,
-                borderRadius: radius,
-                boxShadow: shadow,
-                transform,
-              }}
-            />
-          );
-        })}
-      </div>
-
-      {mode === 'playing' && (
-        <p style={hintStyle}>
-          {isTwoPlayers ? 'Desliza en tu mitad (J1 abajo • J2 arriba)' : 'Desliza en cualquier parte para girar'}
-        </p>
-      )}
-
       {(mode === 'won' || mode === 'gameover') && (
-        <div style={overlayStyle}>
-          <p style={{ fontWeight: 'bold', fontSize: '16px', color: '#f8fafc', margin: '0 0 10px' }}>{winnerText}</p>
+        <div style={{ padding: '12px', backgroundColor: '#0f172a' }}>
+          <p style={{ fontWeight: 'bold', fontSize: '16px', color: '#f8fafc', margin: '0 0 8px' }}>
+            {mode === 'won' ? `¡Nivel ${level} superado!` : `¡Chocaste! Puntos: ${score}`}
+          </p>
           {mode === 'won' && level < 100 ? (
-            <button onClick={() => startGame(false, level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 22px' }}>Siguiente Nivel ({level + 1}) →</button>
+            <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 22px' }}>Siguiente Nivel ({level + 1}) →</button>
           ) : (
-            <button onClick={() => startGame(isTwoPlayers, level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 22px' }}>🔄 Reintentar</button>
+            <button onClick={() => startGame(level)} style={{ ...primaryBtn, backgroundColor: '#0284c7', padding: '12px 22px' }}>🔄 Reintentar</button>
           )}
         </div>
       )}
@@ -379,13 +550,11 @@ export default function SnakeGame({
   );
 }
 
-const menuScreenStyle = { flex: 1, minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'linear-gradient(180deg, #0f172a 0%, #1e293b 100%)' };
+const menuScreenStyle = { flex: 1, minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'linear-gradient(180deg, #064e3b 0%, #0f172a 100%)' };
 const menuCardStyle = { width: '100%', maxWidth: '380px', backgroundColor: '#ffffff', borderRadius: '20px', padding: '24px', textAlign: 'center', boxShadow: '0 14px 36px rgba(0,0,0,0.35)' };
-const playScreenStyle = { flex: 1, width: '100%', minHeight: '100dvh', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '12px 8px 16px', backgroundColor: '#0f172a', color: '#f8fafc', touchAction: 'none', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center' };
-const hudStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '14px', fontWeight: 'bold', padding: '0 6px' };
-const hintStyle = { fontSize: '12px', color: '#94a3b8', margin: '6px 0 0' };
-const overlayStyle = { padding: '8px 0' };
-const levelBtnStyle = { width: '40px', height: '40px', borderRadius: '10px', border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer' };
+const playScreenStyle = { flex: 1, width: '100%', height: '100dvh', display: 'flex', flexDirection: 'column', backgroundColor: '#0f172a', color: '#f8fafc', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center', overflow: 'hidden' };
+const hudStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '14px', fontWeight: 'bold', padding: '8px 10px', backgroundColor: '#0f172a' };
+const levelBtnStyle = { width: '40px', height: '40px', borderRadius: '10px', border: '1px solid #bbf7d0', backgroundColor: '#f0fdf4', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer' };
 const primaryBtn = { padding: '14px', borderRadius: '12px', border: 'none', color: '#ffffff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' };
 const backBtn = { padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' };
 const exitBtn = { border: '1px solid #334155', backgroundColor: '#1e293b', color: '#f8fafc', borderRadius: '8px', padding: '6px 12px', fontWeight: 'bold', cursor: 'pointer' };
