@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 
 export default function PetCareGame({
   difficulty = 'normal',
@@ -9,13 +9,19 @@ export default function PetCareGame({
   const maxUnlocked = stats.maxLevel || 1;
   const [mode, setMode] = useState('menu');
   const [level, setLevel] = useState(maxUnlocked);
-  const [hunger, setHunger] = useState(60);
-  const [clean, setClean] = useState(60);
-  const [happy, setHappy] = useState(60);
-  const [mood, setMood] = useState('🐱');
-  const [effect, setEffect] = useState('');
+  const [hunger, setHunger] = useState(45);
+  const [clean, setClean] = useState(45);
+  const [happy, setHappy] = useState(45);
 
-  const decay = difficulty === 'easy' ? 1.5 : difficulty === 'normal' ? 2.5 : 3.8;
+  const canvasRef = useRef(null);
+  const stateRef = useRef({
+    frame: 0,
+    jumpY: 0,
+    vy: 0,
+    particles: [],
+  });
+
+  const decay = difficulty === 'easy' ? 1.4 : difficulty === 'normal' ? 2.4 : 3.6;
 
   const startGame = (selectedLvl = level) => {
     const safeLevel = Math.min(selectedLvl, maxUnlocked, 100);
@@ -23,8 +29,7 @@ export default function PetCareGame({
     setHunger(45);
     setClean(45);
     setHappy(45);
-    setMood('🐱');
-    setEffect('');
+    stateRef.current.particles = [];
     setMode('playing');
   };
 
@@ -52,6 +57,193 @@ export default function PetCareGame({
     return () => clearInterval(t);
   }, [mode, decay]);
 
+  useEffect(() => {
+    if (mode !== 'playing' && mode !== 'won') return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let animId;
+
+    const loop = () => {
+      const s = stateRef.current;
+      s.frame++;
+
+      if (s.jumpY < 0 || s.vy < 0) {
+        s.vy += 0.7;
+        s.jumpY += s.vy;
+        if (s.jumpY >= 0) {
+          s.jumpY = 0;
+          s.vy = 0;
+        }
+      }
+
+      const dpr = window.devicePixelRatio || 1;
+      const vw = canvas.clientWidth;
+      const vh = canvas.clientHeight;
+      if (vw === 0 || vh === 0) {
+        animId = requestAnimationFrame(loop);
+        return;
+      }
+      if (canvas.width !== Math.floor(vw * dpr) || canvas.height !== Math.floor(vh * dpr)) {
+        canvas.width = Math.floor(vw * dpr);
+        canvas.height = Math.floor(vh * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Habitación cálida 3D
+      const bg = ctx.createRadialGradient(vw / 2, vh * 0.4, 20, vw / 2, vh * 0.55, vh * 0.8);
+      bg.addColorStop(0, '#ccfbf1');
+      bg.addColorStop(0.5, '#5eead4');
+      bg.addColorStop(1, '#115e59');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, vw, vh);
+
+      const cx = vw / 2;
+      const baseY = vh * 0.68;
+
+      // Alfombra y sombra
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY + 18, 128, 32, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY + 16, 68, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Gatito 3D animado
+      const breathe = Math.sin(s.frame * 0.08) * 2.5;
+      const blink = s.frame % 160 < 8;
+      ctx.save();
+      ctx.translate(cx, baseY + s.jumpY);
+
+      // Cola moviéndose
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(42, -16);
+      ctx.quadraticCurveTo(78, -28 + Math.sin(s.frame * 0.12) * 18, 72, -62);
+      ctx.stroke();
+
+      // Cuerpo 3D
+      const bodyG = ctx.createRadialGradient(-16, -42, 8, 0, -28, 62);
+      bodyG.addColorStop(0, '#fed7aa');
+      bodyG.addColorStop(0.55, '#fb923c');
+      bodyG.addColorStop(1, '#c2410c');
+      ctx.fillStyle = bodyG;
+      ctx.beginPath();
+      ctx.ellipse(0, -32 + breathe * 0.4, 52, 42 + breathe * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Patitas
+      ctx.fillStyle = '#fff7ed';
+      ctx.beginPath();
+      ctx.ellipse(-24, 4, 14, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(24, 4, 14, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Orejas 3D
+      [[-36, -124], [36, -124]].forEach(([ex, ey]) => {
+        ctx.fillStyle = '#ea580c';
+        ctx.beginPath();
+        ctx.moveTo(ex, ey);
+        ctx.lineTo(ex * 0.45, ey + 28);
+        ctx.lineTo(ex * 1.15, ey + 34);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fbcfe8';
+        ctx.beginPath();
+        ctx.moveTo(ex * 0.94, ey + 8);
+        ctx.lineTo(ex * 0.62, ey + 26);
+        ctx.lineTo(ex * 1.05, ey + 30);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Cabeza 3D
+      const headG = ctx.createRadialGradient(-14, -98, 6, 0, -86, 52);
+      headG.addColorStop(0, '#ffedd5');
+      headG.addColorStop(0.55, '#fb923c');
+      headG.addColorStop(1, '#c2410c');
+      ctx.fillStyle = headG;
+      ctx.beginPath();
+      ctx.arc(0, -86, 46, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ojos con parpadeo
+      [-18, 18].forEach((ex) => {
+        if (blink) {
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(ex - 7, -88);
+          ctx.lineTo(ex + 7, -88);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(ex, -88, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(ex - 2.5, -91, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      // Nariz y sonrisa
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.arc(0, -76, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#7c2d12';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(-5, -72, 5, 0, Math.PI);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(5, -72, 5, 0, Math.PI);
+      ctx.stroke();
+
+      ctx.restore();
+
+      // Partículas (burbujas, corazones, estrellas)
+      ctx.font = '24px serif';
+      ctx.textAlign = 'center';
+      for (let i = s.particles.length - 1; i >= 0; i--) {
+        const p = s.particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life--;
+        ctx.globalAlpha = Math.max(0, p.life / 45);
+        ctx.fillText(p.emoji, p.x * vw, p.y * vh);
+        if (p.life <= 0) s.particles.splice(i, 1);
+      }
+      ctx.globalAlpha = 1;
+
+      animId = requestAnimationFrame(loop);
+    };
+
+    animId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(animId);
+  }, [mode]);
+
+  const spawnEffect = (emoji) => {
+    const s = stateRef.current;
+    s.vy = -8.5;
+    for (let i = 0; i < 6; i++) {
+      s.particles.push({
+        x: 0.35 + Math.random() * 0.3,
+        y: 0.45 + Math.random() * 0.2,
+        vx: (Math.random() - 0.5) * 0.005,
+        vy: -(0.004 + Math.random() * 0.005),
+        emoji,
+        life: 45,
+      });
+    }
+  };
+
   const doAction = (type) => {
     if (mode !== 'playing') return;
     let nextH = hunger;
@@ -61,21 +253,17 @@ export default function PetCareGame({
     if (type === 'feed') {
       nextH = Math.min(100, hunger + 20);
       setHunger(nextH);
-      setMood('😻');
-      setEffect('🍰');
+      spawnEffect('🍰');
     } else if (type === 'bath') {
       nextC = Math.min(100, clean + 20);
       setClean(nextC);
-      setMood('😺');
-      setEffect('🫧');
+      spawnEffect('🫧');
     } else {
       nextP = Math.min(100, happy + 20);
       setHappy(nextP);
-      setMood('😸');
-      setEffect('💖');
+      spawnEffect('💖');
     }
 
-    setTimeout(() => setEffect(''), 450);
     checkWin(nextH, nextC, nextP);
   };
 
@@ -85,7 +273,7 @@ export default function PetCareGame({
       <div style={menuScreenStyle}>
         <div style={menuCardStyle}>
           <div style={{ fontSize: '48px', marginBottom: '6px' }}>🐱</div>
-          <h2 style={{ margin: 0, color: '#0f172a' }}>Cuidado de Mascota</h2>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Cuidado de Mascota PRO</h2>
           <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
             Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
           </p>
@@ -123,49 +311,26 @@ export default function PetCareGame({
     <div style={playScreenStyle}>
       <div style={hudStyle}>
         <button onClick={() => setMode('menu')} style={exitBtn}>← Salir</button>
-        <span style={{ color: '#5eead4' }}>Nv. {level} • Mascota</span>
-        <span style={{ fontSize: '12px', color: '#cbd5e1' }}>Llena 3 barras</span>
+        <span style={{ color: '#5eead4' }}>Nv. {level} • Gatito 3D</span>
+        <span style={{ fontSize: '11px', color: '#cbd5e1' }}>Llena 3 barras</span>
       </div>
 
-      {/* Barras de estado */}
-      <div style={{ display: 'flex', gap: '8px', padding: '8px 12px 0' }}>
+      <div style={{ display: 'flex', gap: '8px', padding: '6px 12px 0' }}>
         <Bar label="🍰 Hambre" value={hunger} color="#f59e0b" />
         <Bar label="🫧 Limpio" value={clean} color="#38bdf8" />
         <Bar label="💖 Feliz" value={happy} color="#ec4899" />
       </div>
 
-      {/* Habitación 3D de la mascota */}
-      <div style={{
-        flex: 1,
-        margin: '10px',
-        borderRadius: '22px',
-        background: 'radial-gradient(circle at 50% 45%, #ccfbf1 0%, #5eead4 50%, #115e59 100%)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        position: 'relative',
-      }}>
-        {effect && <div style={{ fontSize: '42px', position: 'absolute', top: '20%' }}>{effect}</div>}
-        <button
-          onClick={() => doAction('play')}
-          style={{
-            fontSize: '115px',
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-            filter: 'drop-shadow(0 12px 18px rgba(0,0,0,0.28))',
-            touchAction: 'manipulation',
-          }}
-        >
-          {mood}
-        </button>
-        <div style={{ width: '120px', height: '18px', borderRadius: '50%', backgroundColor: 'rgba(0,0,0,0.22)', marginTop: '-10px' }} />
+      <div style={{ position: 'relative', flex: 1, width: '100%', overflow: 'hidden' }}>
+        <canvas
+          ref={canvasRef}
+          onPointerDown={() => doAction('play')}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'manipulation' }}
+        />
       </div>
 
-      {/* Botones de cuidado */}
       {mode === 'playing' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', padding: '6px 12px 16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', padding: '8px 12px 14px', backgroundColor: '#0f172a' }}>
           <button onClick={() => doAction('feed')} style={{ ...primaryBtn, backgroundColor: '#f59e0b' }}>🍰 Comer</button>
           <button onClick={() => doAction('bath')} style={{ ...primaryBtn, backgroundColor: '#0284c7' }}>🫧 Bañar</button>
           <button onClick={() => doAction('play')} style={{ ...primaryBtn, backgroundColor: '#ec4899' }}>💖 Jugar</button>
@@ -175,7 +340,7 @@ export default function PetCareGame({
       {mode === 'won' && (
         <div style={{ padding: '12px', backgroundColor: '#0f172a' }}>
           <p style={{ fontWeight: 'bold', fontSize: '16px', color: '#5eead4', margin: '0 0 8px' }}>
-            ¡Tu mascota está súper feliz en Nivel {level}! 😻
+            ¡Gatito súper feliz en Nivel {level}! 😻
           </p>
           {level < 100 ? (
             <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 22px' }}>Siguiente Nivel ({level + 1}) →</button>
