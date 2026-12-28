@@ -1,10 +1,10 @@
 import { useState, useCallback } from 'react';
 
 const POLISHES = [
-  { id: 'pink', label: 'Rosa', color: '#ec4899', light: '#f9a8d4' },
-  { id: 'purple', label: 'Lila', color: '#9333ea', light: '#d8b4fe' },
+  { id: 'pink', label: 'Rosa', color: '#ec4899', light: '#fbcfe8' },
+  { id: 'purple', label: 'Lila', color: '#9333ea', light: '#e9d5ff' },
   { id: 'sky', label: 'Cielo', color: '#0ea5e9', light: '#bae6fd' },
-  { id: 'red', label: 'Rojo', color: '#ef4444', light: '#fca5a5' },
+  { id: 'red', label: 'Rojo', color: '#ef4444', light: '#fecaca' },
   { id: 'gold', label: 'Oro', color: '#eab308', light: '#fef08a' },
 ];
 
@@ -24,7 +24,7 @@ export default function NailArtGame({
   const [level, setLevel] = useState(maxUnlocked);
   const [selectedColor, setSelectedColor] = useState(POLISHES[0]);
   const [selectedSticker, setSelectedSticker] = useState('⭐');
-  const [nails, setNails] = useState(Array(5).fill({ color: '#e2e8f0', light: '#ffffff', id: 'none', sticker: '' }));
+  const [nails, setNails] = useState(Array(5).fill({ color: '#e2e8f0', light: '#ffffff', id: 'none', sticker: '', painted: false }));
   const [msg, setMsg] = useState('');
 
   const target = makeTarget(level);
@@ -32,7 +32,7 @@ export default function NailArtGame({
   const startGame = (selectedLvl = level) => {
     const safeLevel = Math.min(selectedLvl, maxUnlocked, 100);
     setLevel(safeLevel);
-    setNails(Array(5).fill({ color: '#e2e8f0', light: '#ffffff', id: 'none', sticker: '' }));
+    setNails(Array(5).fill({ color: '#e2e8f0', light: '#ffffff', id: 'none', sticker: '', painted: false }));
     setMsg('');
     setMode('playing');
   };
@@ -40,7 +40,7 @@ export default function NailArtGame({
   const paintNail = (idx) => {
     if (mode !== 'playing') return;
     setNails((prev) =>
-      prev.map((n, i) => (i === idx ? { ...selectedColor, sticker: selectedSticker } : n))
+      prev.map((n, i) => (i === idx ? { ...selectedColor, sticker: selectedSticker, painted: true } : n))
     );
   };
 
@@ -53,7 +53,7 @@ export default function NailArtGame({
     if (matches >= req) {
       setMode('won');
       onSaveProgress?.({
-        score: matches * 40 + level * 20,
+        score: matches * 45 + level * 20,
         passedLevel: level,
         starsEarned: Math.min(3, Math.max(1, matches - 2)),
       });
@@ -68,7 +68,7 @@ export default function NailArtGame({
       <div style={menuScreenStyle}>
         <div style={menuCardStyle}>
           <div style={{ fontSize: '48px', marginBottom: '6px' }}>💅</div>
-          <h2 style={{ margin: 0, color: '#0f172a' }}>Salón de Uñas</h2>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Salón de Uñas PRO</h2>
           <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
             Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
           </p>
@@ -97,73 +97,87 @@ export default function NailArtGame({
     <div style={playScreenStyle}>
       <div style={hudStyle}>
         <button onClick={() => setMode('menu')} style={exitBtn}>← Salir</button>
-        <span style={{ color: '#e9d5ff' }}>Nv. {level} • Nail Art</span>
+        <span style={{ color: '#e9d5ff' }}>Nv. {level} • Nail Art 3D</span>
         <button onClick={finishDesign} style={{ ...exitBtn, backgroundColor: '#9333ea', borderColor: '#c084fc' }}>✨ Listo</button>
       </div>
 
-      {/* Patrón objetivo */}
       <div style={{ margin: '6px 12px 0', padding: '8px', borderRadius: '12px', backgroundColor: 'rgba(255,255,255,0.1)' }}>
         <div style={{ fontSize: '11px', color: '#e9d5ff', marginBottom: '6px', fontWeight: 'bold' }}>Diseño pedido:</div>
         <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
           {target.map((t, i) => (
-            <div key={i} style={{ width: '24px', height: '30px', borderRadius: '12px 12px 6px 6px', backgroundColor: t.color, border: '1px solid #fff' }} />
+            <div key={i} style={{ width: '24px', height: '32px', borderRadius: '12px 12px 6px 6px', background: `linear-gradient(135deg, ${t.light}, ${t.color})`, border: '1.5px solid #fff', boxShadow: '0 3px 6px rgba(0,0,0,0.35)' }} />
           ))}
         </div>
       </div>
 
       {msg && <div style={{ marginTop: '6px', color: '#fde047', fontSize: '12px', fontWeight: 'bold' }}>{msg}</div>}
 
-      {/* Mano y 5 uñas 3D tocables */}
       <div style={{
         flex: 1,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: '12px',
-        background: 'radial-gradient(circle at 50% 45%, #faf5ff 0%, #e9d5ff 55%, #581c87 100%)',
+        gap: '10px',
+        background: 'radial-gradient(circle at 50% 45%, #faf5ff 0%, #d8b4fe 55%, #4c1d95 100%)',
         margin: '8px 10px',
         borderRadius: '22px',
         padding: '0 10px',
+        boxShadow: 'inset 0 0 28px rgba(0,0,0,0.2)',
       }}>
         {nails.map((n, idx) => (
-          <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: idx === 2 ? '-28px' : idx === 0 || idx === 4 ? '28px' : '0px' }}>
+          <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: idx === 2 ? '-34px' : idx === 0 || idx === 4 ? '30px' : '0px' }}>
             <button
-              onClick={() => paintNail(idx)}
+              onPointerDown={() => paintNail(idx)}
+              onPointerEnter={(e) => { if (e.buttons === 1) paintNail(idx); }}
               style={{
-                width: '48px',
-                height: '66px',
-                borderRadius: '24px 24px 10px 10px',
-                border: '2px solid rgba(255,255,255,0.7)',
-                background: `linear-gradient(125deg, ${n.light} 0%, ${n.color} 55%)`,
-                boxShadow: '0 6px 14px rgba(0,0,0,0.3), inset 2px 3px 6px rgba(255,255,255,0.55)',
-                fontSize: '20px',
+                position: 'relative',
+                width: '50px',
+                height: '72px',
+                borderRadius: '26px 26px 12px 12px',
+                border: '2px solid rgba(255,255,255,0.85)',
+                background: `linear-gradient(125deg, ${n.light} 0%, ${n.color} 52%, ${n.color} 100%)`,
+                boxShadow: '0 8px 16px rgba(0,0,0,0.32), inset 4px 5px 10px rgba(255,255,255,0.65)',
+                fontSize: '22px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
+                transform: n.painted ? 'scale(1.05)' : 'scale(1)',
+                transition: 'transform 0.12s',
               }}
             >
-              {n.sticker}
+              {/* Reflejo glossy 3D */}
+              <div style={{
+                position: 'absolute',
+                top: '10px',
+                left: '10px',
+                width: '9px',
+                height: '28px',
+                borderRadius: '999px',
+                background: 'rgba(255,255,255,0.5)',
+                transform: 'rotate(-8deg)',
+              }} />
+              <span style={{ zIndex: 2 }}>{n.sticker}</span>
             </button>
-            <div style={{ width: '40px', height: '58px', background: 'linear-gradient(180deg, #fed7aa, #f59e0b)', borderRadius: '0 0 18px 18px', marginTop: '-6px', opacity: 0.9 }} />
+            <div style={{ width: '42px', height: '64px', background: 'linear-gradient(90deg, #fed7aa, #ffedd5 45%, #fb923c)', borderRadius: '0 0 18px 18px', marginTop: '-8px', boxShadow: '0 6px 12px rgba(0,0,0,0.2)' }} />
           </div>
         ))}
       </div>
 
-      {/* Paleta de esmaltes y stickers */}
       {mode === 'playing' && (
         <div style={{ padding: '6px 10px 12px', display: 'flex', flexDirection: 'column', gap: '8px', backgroundColor: '#0f172a' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
             {POLISHES.map((p) => (
               <button
                 key={p.id}
                 onClick={() => setSelectedColor(p)}
                 style={{
-                  width: '44px',
-                  height: '44px',
+                  width: '46px',
+                  height: '46px',
                   borderRadius: '50%',
-                  backgroundColor: p.color,
+                  background: `radial-gradient(circle at 32% 28%, ${p.light}, ${p.color})`,
                   border: selectedColor.id === p.id ? '3px solid #facc15' : '2px solid #fff',
+                  boxShadow: '0 4px 10px rgba(0,0,0,0.4)',
                   cursor: 'pointer',
                 }}
               />
@@ -195,7 +209,7 @@ export default function NailArtGame({
       {mode === 'won' && (
         <div style={{ padding: '12px', backgroundColor: '#0f172a' }}>
           <p style={{ fontWeight: 'bold', fontSize: '16px', color: '#e9d5ff', margin: '0 0 8px' }}>
-            ¡Manicura perfecta en Nivel {level}! 💅
+            ¡Uñas de salón en Nivel {level}! 💅✨
           </p>
           {level < 100 ? (
             <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 22px' }}>Siguiente Nivel ({level + 1}) →</button>
