@@ -9,7 +9,8 @@ import SkyJumpGame from './SkyJumpGame';
 import AirHockeyGame from './AirHockeyGame';
 import PinballGame from './PinballGame';
 import WhackGame from './WhackGame';
-import PirinolaGame from './PirinolaGame';
+import PirinolaEspiralGame from './PirinolaEspiralGame';
+import SerpientesEscalerasGame from './SerpientesEscalerasGame';
 import BlockCraftGame from './BlockCraftGame';
 import SpaceInvadersGame from './SpaceInvadersGame';
 import AsteroidsGame from './AsteroidsGame';
@@ -48,6 +49,8 @@ const GAMES = [
 
   // ARCADE (11)
   { id: 'pirinola', title: 'Pirinola Navideña', category: 'Arcade', description: 'Gira la pirinola 3D y gana todas las monedas.', icon: '🎄', iconBg: '#dcfce7', totalLevels: 1, unlocked: true, multiplayer: true },
+  { id: 'pirinola_espiral', title: 'Pirinola Espiral', category: 'Arcade', description: 'Tablero navideño en espiral hacia el arbolito.', icon: '🎄', iconBg: '#fef3c7', totalLevels: 1, unlocked: true, multiplayer: true },
+  { id: 'serpientes', title: 'Serpientes y Escaleras', category: 'Arcade', description: 'Tablero clásico de 60 casillas con serpientes y escaleras.', icon: '🐍', iconBg: '#d1fae5', totalLevels: 1, unlocked: true, multiplayer: true },
   { id: 'snake', title: 'Snake 360° PRO', category: 'Arcade', description: 'Control 360° manual, turbo y presas móviles.', icon: '🐍', iconBg: '#dcfce7', totalLevels: 100, unlocked: true },
   { id: 'breakout', title: 'Brick Breaker', category: 'Arcade', description: 'Rompe bloques 3D con física ágil.', icon: '🧱', iconBg: '#dbeafe', totalLevels: 100, unlocked: true },
   { id: 'pong', title: 'Pong Arcade', category: 'Arcade', description: 'Duelo clásico contra IA o 2 jugadores.', icon: '🏓', iconBg: '#f3e8ff', totalLevels: 100, unlocked: true, multiplayer: true },
@@ -164,6 +167,8 @@ export default function App() {
     switch (activeGameId) {
       case 'blockcraft': return <BlockCraftGame {...commonProps} />;
       case 'fashion': return <FashionStudioGame {...commonProps} />;
+      case 'pirinola_espiral': return <PirinolaEspiralGame {...commonProps} />;
+      case 'serpientes': return <SerpientesEscalerasGame {...commonProps} />;
       case 'cake': return <CakeDecorGame {...commonProps} />;
       case 'nails': return <NailArtGame {...commonProps} />;
       case 'petcare': return <PetCareGame {...commonProps} />;
