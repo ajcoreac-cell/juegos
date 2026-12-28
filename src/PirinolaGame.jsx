@@ -1,46 +1,57 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-// Orden exacto de la espiral navideña (34 casillas, de afuera hacia el centro)
+// Espiral rectangular de 34 casillas (de afuera hacia el centro)
+// Mapeadas en una cuadrícula de 7 columnas x 7 filas (0..6, 0..6)
+const GRID = 7;
+
 const SPIRAL_SPACES = [
-  // Columna izquierda bajando
-  { id: 0, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
-  { id: 1, label: 'PON', sub: '2', type: 'pon', value: 2, color: '#b91c1c', light: '#fecaca' },
-  { id: 2, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
-  { id: 3, label: 'PON', sub: '4', type: 'pon', value: 4, color: '#991b1b', light: '#fca5a5' },
-  { id: 4, label: 'TIRA', sub: '🎲', type: 'reroll', value: 0, color: '#0284c7', light: '#bae6fd' },
-  { id: 5, label: 'PON', sub: '3', type: 'pon', value: 3, color: '#b91c1c', light: '#fecaca' },
-  // Fila inferior hacia la derecha
-  { id: 6, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
-  { id: 7, label: 'TOMA', sub: '2', type: 'toma', value: 2, color: '#16a34a', light: '#86efac' },
-  { id: 8, label: 'VUELVE', sub: '⭐', type: 'reroll', value: 0, color: '#eab308', light: '#fef08a' },
-  { id: 9, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
-  { id: 10, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
-  { id: 11, label: 'INICIO', sub: '↩', type: 'start', value: 0, color: '#7c3aed', light: '#ddd6fe' },
-  { id: 12, label: 'TOMA', sub: '2', type: 'toma', value: 2, color: '#16a34a', light: '#86efac' },
-  // Columna derecha subiendo
-  { id: 13, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
-  { id: 14, label: 'TIRA', sub: '🎲', type: 'reroll', value: 0, color: '#0284c7', light: '#bae6fd' },
-  { id: 15, label: 'CAMBIA', sub: '⇄', type: 'swap', value: 0, color: '#0d9488', light: '#99f6e4' },
-  { id: 16, label: 'PON', sub: '2', type: 'pon', value: 2, color: '#b91c1c', light: '#fecaca' },
-  { id: 17, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
-  { id: 18, label: 'PON', sub: '2', type: 'pon', value: 2, color: '#b91c1c', light: '#fecaca' },
-  // Fila superior hacia la izquierda
-  { id: 19, label: 'INICIO', sub: '↩', type: 'start', value: 0, color: '#7c3aed', light: '#ddd6fe' },
-  { id: 20, label: 'PON', sub: '2', type: 'pon', value: 2, color: '#b91c1c', light: '#fecaca' },
-  { id: 21, label: 'VUELVE', sub: '⭐', type: 'reroll', value: 0, color: '#eab308', light: '#fef08a' },
-  { id: 22, label: 'PIERDE', sub: '⊘', type: 'skip', value: 0, color: '#475569', light: '#cbd5e1' },
-  { id: 23, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
-  // Segunda vuelta interior
-  { id: 24, label: 'TIRA', sub: '🎲', type: 'reroll', value: 0, color: '#0284c7', light: '#bae6fd' },
-  { id: 25, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
-  { id: 26, label: 'CAMBIA', sub: '⇄', type: 'swap', value: 0, color: '#0d9488', light: '#99f6e4' },
-  { id: 27, label: 'INICIO', sub: '↩', type: 'start', value: 0, color: '#7c3aed', light: '#ddd6fe' },
-  { id: 28, label: 'TOMA', sub: '2', type: 'toma', value: 2, color: '#16a34a', light: '#86efac' },
-  { id: 29, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
-  { id: 30, label: 'CAMBIA', sub: '⇄', type: 'swap', value: 0, color: '#0d9488', light: '#99f6e4' },
-  { id: 31, label: 'TOMA', sub: '1', type: 'toma', value: 1, color: '#15803d', light: '#bbf7d0' },
-  { id: 32, label: 'PIERDE', sub: '⊘', type: 'skip', value: 0, color: '#475569', light: '#cbd5e1' },
-  { id: 33, label: 'TOMA', sub: 'TODO', type: 'todo', value: 0, color: '#eab308', light: '#fef9c3' },
+  // Columna izquierda bajando (c=0, r=0..6)
+  { id: 0, r: 0, c: 0, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
+  { id: 1, r: 1, c: 0, label: 'PON', sub: '2', type: 'pon', value: 2, color: '#b91c1c', light: '#fecaca' },
+  { id: 2, r: 2, c: 0, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
+  { id: 3, r: 3, c: 0, label: 'PON', sub: '4', type: 'pon', value: 4, color: '#991b1b', light: '#fca5a5' },
+  { id: 4, r: 4, c: 0, label: 'TIRA', sub: '🎲', type: 'reroll', value: 0, color: '#0284c7', light: '#bae6fd' },
+  { id: 5, r: 5, c: 0, label: 'PON', sub: '3', type: 'pon', value: 3, color: '#b91c1c', light: '#fecaca' },
+  { id: 6, r: 6, c: 0, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
+
+  // Fila inferior hacia la derecha (r=6, c=1..6)
+  { id: 7, r: 6, c: 1, label: 'TOMA', sub: '2', type: 'toma', value: 2, color: '#16a34a', light: '#86efac' },
+  { id: 8, r: 6, c: 2, label: 'VUELVE', sub: '⭐', type: 'reroll', value: 0, color: '#eab308', light: '#fef08a' },
+  { id: 9, r: 6, c: 3, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
+  { id: 10, r: 6, c: 4, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
+  { id: 11, r: 6, c: 5, label: 'INICIO', sub: '↩', type: 'start', value: 0, color: '#7c3aed', light: '#ddd6fe' },
+  { id: 12, r: 6, c: 6, label: 'TOMA', sub: '2', type: 'toma', value: 2, color: '#16a34a', light: '#86efac' },
+
+  // Columna derecha subiendo (c=6, r=5..0)
+  { id: 13, r: 5, c: 6, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
+  { id: 14, r: 4, c: 6, label: 'TIRA', sub: '🎲', type: 'reroll', value: 0, color: '#0284c7', light: '#bae6fd' },
+  { id: 15, r: 3, c: 6, label: 'CAMBIA', sub: '⇄', type: 'swap', value: 0, color: '#0d9488', light: '#99f6e4' },
+  { id: 16, r: 2, c: 6, label: 'PON', sub: '2', type: 'pon', value: 2, color: '#b91c1c', light: '#fecaca' },
+  { id: 17, r: 1, c: 6, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
+  { id: 18, r: 0, c: 6, label: 'PON', sub: '2', type: 'pon', value: 2, color: '#b91c1c', light: '#fecaca' },
+
+  // Fila superior hacia la izquierda (r=0, c=5..1)
+  { id: 19, r: 0, c: 5, label: 'INICIO', sub: '↩', type: 'start', value: 0, color: '#7c3aed', light: '#ddd6fe' },
+  { id: 20, r: 0, c: 4, label: 'PON', sub: '2', type: 'pon', value: 2, color: '#b91c1c', light: '#fecaca' },
+  { id: 21, r: 0, c: 3, label: 'VUELVE', sub: '⭐', type: 'reroll', value: 0, color: '#eab308', light: '#fef08a' },
+  { id: 22, r: 0, c: 2, label: 'PIERDE', sub: '⊘', type: 'skip', value: 0, color: '#475569', light: '#cbd5e1' },
+  { id: 23, r: 0, c: 1, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
+
+  // Segunda vuelta interior: columna izquierda bajando (c=1, r=1..5)
+  { id: 24, r: 1, c: 1, label: 'TIRA', sub: '🎲', type: 'reroll', value: 0, color: '#0284c7', light: '#bae6fd' },
+  { id: 25, r: 2, c: 1, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
+  { id: 26, r: 3, c: 1, label: 'CAMBIA', sub: '⇄', type: 'swap', value: 0, color: '#0d9488', light: '#99f6e4' },
+  { id: 27, r: 4, c: 1, label: 'INICIO', sub: '↩', type: 'start', value: 0, color: '#7c3aed', light: '#ddd6fe' },
+  { id: 28, r: 5, c: 1, label: 'TOMA', sub: '2', type: 'toma', value: 2, color: '#16a34a', light: '#86efac' },
+
+  // Segunda vuelta interior: fila inferior hacia la derecha (r=5, c=2..5)
+  { id: 29, r: 5, c: 2, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
+  { id: 30, r: 5, c: 3, label: 'CAMBIA', sub: '⇄', type: 'swap', value: 0, color: '#0d9488', light: '#99f6e4' },
+  { id: 31, r: 5, c: 4, label: 'TOMA', sub: '1', type: 'toma', value: 1, color: '#15803d', light: '#bbf7d0' },
+  { id: 32, r: 5, c: 5, label: 'PIERDE', sub: '⊘', type: 'skip', value: 0, color: '#475569', light: '#cbd5e1' },
+
+  // Meta en el centro (r=3, c=3) junto al arbolito
+  { id: 33, r: 4, c: 5, label: 'TOMA', sub: 'TODO', type: 'todo', value: 0, color: '#eab308', light: '#fef9c3' },
 ];
 
 const TOTAL = SPIRAL_SPACES.length;
@@ -54,20 +65,22 @@ const PLAYER_THEMES = [
 
 const COIN_PRESETS = [20, 30, 50, 100];
 
-// Coordenadas en espiral cuadrada/redondeada fiel a tu imagen
-const getSpiralCoord = (idx, vw, vh) => {
-  const cx = vw / 2;
-  const cy = vh / 2;
-  const maxR = Math.min(vw, vh) * 0.43;
-  const minR = Math.min(vw, vh) * 0.14;
-  const turns = 2.15;
-  const t = idx / (TOTAL - 1);
-  // Empieza arriba-izquierda bajando en sentido antihorario como en tu foto
-  const angle = Math.PI * 1.15 - t * turns * Math.PI * 2;
-  const r = maxR - (maxR - minR) * t;
+const getBoardMetrics = (vw, vh) => {
+  const padX = 10;
+  const padY = 10;
+  const boardW = vw - padX * 2;
+  const boardH = vh - padY * 2;
+  const cellW = boardW / GRID;
+  const cellH = boardH / GRID;
+  return { padX, padY, cellW, cellH };
+};
+
+const getCellCenter = (idx, vw, vh) => {
+  const sp = SPIRAL_SPACES[idx];
+  const { padX, padY, cellW, cellH } = getBoardMetrics(vw, vh);
   return {
-    x: cx + Math.cos(angle) * r,
-    y: cy + Math.sin(angle) * r * (vh > vw ? 1.12 : 0.92),
+    x: padX + sp.c * cellW + cellW / 2,
+    y: padY + sp.r * cellH + cellH / 2,
   };
 };
 
@@ -85,10 +98,10 @@ export default function PirinolaEspiralGame({
   const [pot, setPot] = useState(0);
   const [turn, setTurn] = useState(0);
   const [rounds, setRounds] = useState(0);
-  const [phase, setPhase] = useState('ready');
+  const [phase, setPhase] = useState('ready'); // ready | spinning | awaiting_tap | moving
   const [lastRoll, setLastRoll] = useState(null);
   const [targetPos, setTargetPos] = useState(null);
-  const [statusMsg, setStatusMsg] = useState('¡Tira el dado para avanzar por la espiral!');
+  const [statusMsg, setStatusMsg] = useState('¡Tira el dado para avanzar por la espiral rectangular!');
   const [winner, setWinner] = useState(null);
 
   const canvasRef = useRef(null);
@@ -143,7 +156,7 @@ export default function PirinolaEspiralGame({
   const spawnText = (posIdx, text, color = '#fde047') => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const c = getSpiralCoord(posIdx, canvas.clientWidth, canvas.clientHeight);
+    const c = getCellCenter(posIdx, canvas.clientWidth, canvas.clientHeight);
     stateRef.current.particles.push({ x: c.x, y: c.y, vy: -0.9, text, color, life: 55 });
   };
 
@@ -262,8 +275,12 @@ export default function PirinolaEspiralGame({
     const rect = canvasRef.current.getBoundingClientRect();
     const tx = e.clientX - rect.left;
     const ty = e.clientY - rect.top;
-    const c = getSpiralCoord(targetPos, rect.width, rect.height);
-    if (Math.hypot(tx - c.x, ty - c.y) <= 36) {
+    const sp = SPIRAL_SPACES[targetPos];
+    const { padX, padY, cellW, cellH } = getBoardMetrics(rect.width, rect.height);
+    const x = padX + sp.c * cellW;
+    const y = padY + sp.r * cellH;
+
+    if (tx >= x - 8 && tx <= x + cellW + 8 && ty >= y - 8 && ty <= y + cellH + 8) {
       startStepAnimation(targetPos);
     } else {
       setStatusMsg('¡Toca la casilla amarilla que brilla!');
@@ -301,42 +318,61 @@ export default function PirinolaEspiralGame({
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, vw, vh);
 
-      // Camino de la espiral
+      const { padX, padY, cellW, cellH } = getBoardMetrics(vw, vh);
+
+      // Camino conector rectangular
       ctx.strokeStyle = 'rgba(185, 28, 28, 0.35)';
-      ctx.lineWidth = 10;
+      ctx.lineWidth = Math.min(cellW, cellH) * 0.25;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       SPIRAL_SPACES.forEach((_, idx) => {
-        const c = getSpiralCoord(idx, vw, vh);
+        const c = getCellCenter(idx, vw, vh);
         if (idx === 0) ctx.moveTo(c.x, c.y);
         else ctx.lineTo(c.x, c.y);
       });
       ctx.stroke();
 
-      // Arbolito navideño en el centro
-      const iconSize = Math.max(36, Math.floor(Math.min(vw, vh) * 0.12));
-      ctx.font = `${iconSize}px serif`;
+      // Panel central navideño (r=2..4, c=2..4)
+      const centerX = padX + 2 * cellW + 4;
+      const centerY = padY + 2 * cellH + 4;
+      const centerW = 3 * cellW - 8;
+      const centerH = 3 * cellH - 8;
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.beginPath();
+      ctx.roundRect(centerX, centerY, centerW, centerH, 16);
+      ctx.fill();
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.font = `${Math.max(42, Math.floor(Math.min(centerW, centerH) * 0.52))}px serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🎄', vw / 2, vh / 2 + 4);
+      ctx.fillText('🎄', centerX + centerW / 2, centerY + centerH * 0.48);
+      ctx.fillStyle = '#991b1b';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('¡TOMA TODO!', centerX + centerW / 2, centerY + centerH * 0.84);
 
-      // Casillas de la espiral
-      const tileR = Math.max(19, Math.min(vw, vh) * 0.056);
+      // Casillas rectangulares de la espiral
       SPIRAL_SPACES.forEach((sp, idx) => {
-        const c = getSpiralCoord(idx, vw, vh);
+        const x = padX + sp.c * cellW + 2;
+        const y = padY + sp.r * cellH + 2;
+        const w = cellW - 4;
+        const h = cellH - 4;
         const isTarget = s.phase === 'awaiting_tap' && s.targetPos === idx;
 
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
         ctx.beginPath();
-        ctx.arc(c.x + 2, c.y + 3, tileR, 0, Math.PI * 2);
+        ctx.roundRect(x + 1, y + 2, w, h, 8);
         ctx.fill();
 
-        const g = ctx.createRadialGradient(c.x - 4, c.y - 4, 2, c.x, c.y, tileR);
+        const g = ctx.createLinearGradient(x, y, x, y + h);
         g.addColorStop(0, isTarget ? '#fef08a' : sp.light);
-        g.addColorStop(0.65, isTarget ? '#eab308' : sp.color);
-        g.addColorStop(1, '#0f172a');
+        g.addColorStop(0.45, isTarget ? '#eab308' : sp.color);
+        g.addColorStop(1, isTarget ? '#854d0e' : '#0f172a');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(c.x, c.y, tileR, 0, Math.PI * 2);
+        ctx.roundRect(x, y, w, h, 8);
         ctx.fill();
 
         ctx.strokeStyle = isTarget ? '#ffffff' : 'rgba(255,255,255,0.75)';
@@ -344,11 +380,13 @@ export default function PirinolaEspiralGame({
         ctx.stroke();
 
         ctx.fillStyle = isTarget ? '#0f172a' : '#ffffff';
-        ctx.font = `bold ${Math.max(6.5, Math.floor(tileR * 0.34))}px sans-serif`;
+        const fSize = Math.max(8, Math.floor(Math.min(w, h) * 0.21));
+        ctx.font = `bold ${fSize}px sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(isTarget ? 'TOCA' : sp.label, c.x, c.y - tileR * 0.22);
-        ctx.fillText(isTarget ? 'AQUÍ' : sp.sub, c.x, c.y + tileR * 0.22);
+        ctx.fillText(isTarget ? 'TOCA' : sp.label, x + w / 2, y + h * 0.36);
+        ctx.font = `bold ${fSize + 1}px sans-serif`;
+        ctx.fillText(isTarget ? 'AQUÍ' : sp.sub, x + w / 2, y + h * 0.68);
       });
 
       // Animación de saltos
@@ -372,21 +410,21 @@ export default function PirinolaEspiralGame({
         }
       }
 
-      // Fichas
+      // Fichas de jugadores
       s.players.forEach((p, idx) => {
         if (p.out) return;
         let x, y;
         if (s.activeMove && s.activeMove.playerIdx === idx) {
-          const a = getSpiralCoord(s.activeMove.from, vw, vh);
-          const b = getSpiralCoord(s.activeMove.to, vw, vh);
+          const a = getCellCenter(s.activeMove.from, vw, vh);
+          const b = getCellCenter(s.activeMove.to, vw, vh);
           const t = s.activeMove.t;
           x = a.x + (b.x - a.x) * t;
           y = a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 16;
         } else {
-          const c = getSpiralCoord(p.pos, vw, vh);
+          const c = getCellCenter(p.pos, vw, vh);
           const bob = idx === s.turn && s.phase === 'ready' ? Math.sin(s.frame * 0.14) * 3 : 0;
-          x = c.x + (idx % 2 === 0 ? -7 : 7);
-          y = c.y - 10 + bob;
+          x = c.x + (idx % 2 === 0 ? -9 : 9);
+          y = c.y + (idx < 2 ? -10 : 6) + bob;
         }
         ctx.font = '20px serif';
         ctx.textAlign = 'center';
@@ -442,9 +480,9 @@ export default function PirinolaEspiralGame({
       <div style={menuScreenStyle}>
         <div style={menuCardStyle}>
           <div style={{ fontSize: '48px', marginBottom: '6px' }}>🎄</div>
-          <h2 style={{ margin: 0, color: '#0f172a' }}>Pirinola Espiral Navideña</h2>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Pirinola Espiral Rectangular</h2>
           <p style={{ margin: '6px 0 14px', fontSize: '13px', color: '#64748b' }}>
-            Tablero clásico en espiral hacia el arbolito y ¡Toma Todo!
+            Tablero rectangular en espiral hacia el arbolito y ¡Toma Todo!
           </p>
 
           <div style={{ marginBottom: '12px' }}>
