@@ -1,24 +1,27 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-const COLS = 40;
-const ROWS = 22;
-const TILE = 32;
+const MAP_W = 14;
+const MAP_D = 14;
+const MAX_H = 5;
+const TILE_W = 46;
+const TILE_H = 23;
+const BLOCK_H = 26;
 
 const DIFF_CFG = {
-  easy: { targetBase: 4, diamondBonus: 8 },
-  normal: { targetBase: 6, diamondBonus: 4 },
+  easy: { targetBase: 4, diamondBonus: 6 },
+  normal: { targetBase: 6, diamondBonus: 3 },
   hard: { targetBase: 9, diamondBonus: 1 },
 };
 
-const BLOCKS = {
-  0: null,
-  1: { name: 'Pasto', top: '#4ade80', mid: '#16a34a', side: '#78350f', dark: '#451a03' },
-  2: { name: 'Tierra', light: '#b45309', mid: '#78350f', dark: '#451a03' },
-  3: { name: 'Piedra', light: '#cbd5e1', mid: '#64748b', dark: '#1e293b' },
-  4: { name: 'Madera', light: '#d97706', mid: '#92400e', dark: '#451a03' },
-  5: { name: 'Hojas', light: '#86efac', mid: '#22c55e', dark: '#14532d' },
-  6: { name: 'Diamante', light: '#a5f3fc', mid: '#06b6d4', dark: '#164e63', ore: true },
-  7: { name: 'Oro', light: '#fef08a', mid: '#eab308', dark: '#713f12', ore: true },
+// Paletas de 3 caras (tapa superior, cara izquierda, cara derecha en sombra)
+const BLOCK_STYLES = {
+  1: { name: 'Pasto', top: '#4ade80', left: '#92400e', right: '#5c2808', topEdge: '#22c55e' },
+  2: { name: 'Tierra', top: '#b45309', left: '#78350f', right: '#451a03' },
+  3: { name: 'Piedra', top: '#cbd5e1', left: '#64748b', right: '#334155' },
+  4: { name: 'Madera', top: '#d97706', left: '#92400e', right: '#5c2808' },
+  5: { name: 'Hojas', top: '#86efac', left: '#16a34a', right: '#14532d' },
+  6: { name: 'Diamante', top: '#67e8f9', left: '#06b6d4', right: '#155e75', ore: true },
+  7: { name: 'Oro', top: '#fef08a', left: '#eab308', right: '#854d0e', ore: true },
 };
 
 const HOTBAR = [
@@ -30,56 +33,64 @@ const HOTBAR = [
 ];
 
 const generateWorld = (level, diamondBonus) => {
-  const grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
-  const surface = [];
-  let h = 10;
+  // Mapa 3D: grid[y][x][z] (x, y = plano horizontal; z = altura)
+  const grid = Array.from({ length: MAP_D }, () =>
+    Array.from({ length: MAP_W }, () => Array(MAX_H).fill(0))
+  );
 
-  for (let x = 0; x < COLS; x++) {
-    if (x > 2 && x < COLS - 2) {
-      h = Math.max(7, Math.min(12, h + (Math.random() < 0.35 ? (Math.random() < 0.5 ? -1 : 1) : 0)));
-    }
-    surface.push(h);
-    grid[h][x] = 1; // Pasto
-    for (let y = h + 1; y < ROWS; y++) {
-      grid[y][x] = y < h + 4 ? 2 : 3;
-    }
-  }
-
-  // Árboles en la superficie
-  for (let x = 4; x < COLS - 4; x += 5) {
-    if (Math.random() < 0.75) {
-      const sy = surface[x];
-      if (sy - 1 >= 0) grid[sy - 1][x] = 4;
-      if (sy - 2 >= 0) grid[sy - 2][x] = 4;
-      for (let dx = -1; dx <= 1; dx++) {
-        if (sy - 3 >= 0 && grid[sy - 3][x + dx] === 0) grid[sy - 3][x + dx] = 5;
-        if (sy - 2 >= 0 && dx !== 0 && grid[sy - 2][x + dx] === 0) grid[sy - 2][x + dx] = 5;
-      }
+  for (let y = 0; y < MAP_D; y++) {
+    for (let x = 0; x < MAP_W; x++) {
+      grid[y][x][0] = 3; // Base de piedra
+      // Pequeñas colinas
+      const isHill = Math.sin(x * 0.55 + level) * Math.cos(y * 0.55 + level) > 0.35;
+      grid[y][x][1] = isHill ? 2 : 1;
+      if (isHill) grid[y][x][2] = 1;
     }
   }
 
-  // Diamantes bajo tierra
-  const dCount = Math.min(35, 12 + diamondBonus + Math.floor(level / 3));
+  // Árboles en las esquinas/bordes
+  const trees = [
+    [2, 2], [11, 2], [2, 11], [11, 10],
+  ];
+  trees.forEach(([tx, ty]) => {
+    const baseZ = grid[ty][tx][2] ? 3 : 2;
+    if (baseZ < MAX_H) grid[ty][tx][baseZ] = 4;
+    if (baseZ + 1 < MAX_H) grid[ty][tx][baseZ + 1] = 5;
+  });
+
+  // Colocar diamantes y oro visibles en la superficie/colinas para minar
+  const dTarget = Math.min(18, 6 + diamondBonus + Math.floor(level / 3));
   let placed = 0;
   let tries = 0;
-  while (placed < dCount && tries < 600) {
+  while (placed < dTarget && tries < 300) {
     tries++;
-    const x = Math.floor(Math.random() * COLS);
-    const y = 13 + Math.floor(Math.random() * (ROWS - 14));
-    if (grid[y][x] === 3) {
-      grid[y][x] = 6;
+    const x = Math.floor(Math.random() * MAP_W);
+    const y = Math.floor(Math.random() * MAP_D);
+    if (x === 7 && y === 7) continue;
+    const z = grid[y][x][2] ? 2 : 1;
+    if (grid[y][x][z] === 1 || grid[y][x][z] === 2) {
+      grid[y][x][z] = 6; // Diamante
       placed++;
     }
   }
 
-  // Oro
-  for (let i = 0; i < 18; i++) {
-    const x = Math.floor(Math.random() * COLS);
-    const y = 12 + Math.floor(Math.random() * (ROWS - 13));
-    if (grid[y][x] === 3) grid[y][x] = 7;
+  for (let i = 0; i < 8; i++) {
+    const x = Math.floor(Math.random() * MAP_W);
+    const y = Math.floor(Math.random() * MAP_D);
+    const z = grid[y][x][2] ? 2 : 1;
+    if (grid[y][x][z] === 1) grid[y][x][z] = 7; // Oro
   }
 
-  return { grid, spawnX: 5 * TILE, spawnY: (surface[5] - 2) * TILE };
+  return grid;
+};
+
+const getTopZ = (world, x, y) => {
+  const gx = Math.max(0, Math.min(MAP_W - 1, Math.floor(x)));
+  const gy = Math.max(0, Math.min(MAP_D - 1, Math.floor(y)));
+  for (let z = MAX_H - 1; z >= 0; z--) {
+    if (world[gy][gx][z] !== 0) return z + 1;
+  }
+  return 0;
 };
 
 export default function BlockCraftGame({
@@ -96,26 +107,29 @@ export default function BlockCraftGame({
   const [tool, setTool] = useState('pick');
   const [diamonds, setDiamonds] = useState(0);
   const [score, setScore] = useState(0);
-  const [inv, setInv] = useState({ 1: 6, 2: 12, 3: 6, 4: 8 });
+  const [inv, setInv] = useState({ 1: 6, 2: 8, 3: 6, 4: 6 });
+  const [joyUI, setJoyUI] = useState({ dx: 0, dy: 0 });
 
   const canvasRef = useRef(null);
+  const joyOriginRef = useRef(null);
   const stateRef = useRef({
     world: [],
-    px: 0,
-    py: 0,
-    vx: 0,
-    vy: 0,
-    onGround: false,
-    facing: 1,
+    px: 7.5,
+    py: 7.5,
+    pz: 2,
+    vz: 0,
+    onGround: true,
+    joyX: 0,
+    joyY: 0,
     walkFrame: 0,
+    facing: 1,
     camX: 0,
     camY: 0,
-    keys: { left: false, right: false, jump: false },
-    running: false,
     tool: 'pick',
-    inv: { 1: 6, 2: 12, 3: 6, 4: 8 },
+    inv: { 1: 6, 2: 8, 3: 6, 4: 6 },
     diamonds: 0,
     score: 0,
+    running: false,
   });
 
   const targetDiamonds = cfg.targetBase + Math.floor(level * 0.4);
@@ -139,26 +153,27 @@ export default function BlockCraftGame({
 
   const startGame = (selectedLvl = level) => {
     const safeLevel = Math.min(selectedLvl, maxUnlocked, 100);
-    const { grid, spawnX, spawnY } = generateWorld(safeLevel, cfg.diamondBonus);
-    const initInv = { 1: 6, 2: 12, 3: 6, 4: 8 };
+    const world = generateWorld(safeLevel, cfg.diamondBonus);
+    const initInv = { 1: 6, 2: 8, 3: 6, 4: 6 };
 
     stateRef.current = {
-      world: grid,
-      px: spawnX,
-      py: spawnY,
-      vx: 0,
-      vy: 0,
-      onGround: false,
-      facing: 1,
+      world,
+      px: 7.5,
+      py: 7.5,
+      pz: getTopZ(world, 7.5, 7.5),
+      vz: 0,
+      onGround: true,
+      joyX: 0,
+      joyY: 0,
       walkFrame: 0,
+      facing: 1,
       camX: 0,
       camY: 0,
-      keys: { left: false, right: false, jump: false },
-      running: true,
       tool: 'pick',
       inv: initInv,
       diamonds: 0,
       score: 0,
+      running: true,
     };
 
     setLevel(safeLevel);
@@ -166,6 +181,7 @@ export default function BlockCraftGame({
     setDiamonds(0);
     setScore(0);
     setInv(initInv);
+    setJoyUI({ dx: 0, dy: 0 });
     setMode('playing');
   };
 
@@ -176,105 +192,138 @@ export default function BlockCraftGame({
     const ctx = canvas.getContext('2d');
     let animId;
 
-    const solidAt = (x, y) => {
-      const gx = Math.floor(x / TILE);
-      const gy = Math.floor(y / TILE);
-      if (gx < 0 || gx >= COLS || gy >= ROWS) return true;
-      if (gy < 0) return false;
-      return stateRef.current.world[gy][gx] !== 0;
-    };
+    const toIso = (x, y, z, originX, originY) => ({
+      sx: originX + (x - y) * (TILE_W / 2),
+      sy: originY + (x + y) * (TILE_H / 2) - z * BLOCK_H,
+    });
 
-    const drawBlock = (ctx, x, y, id) => {
-      const b = BLOCKS[id];
-      if (!b) return;
-      if (b.top) {
-        const g = ctx.createLinearGradient(x, y, x, y + TILE);
-        g.addColorStop(0, b.top);
-        g.addColorStop(0.28, b.mid);
-        g.addColorStop(0.3, b.side);
-        g.addColorStop(1, b.dark);
-        ctx.fillStyle = g;
-      } else {
-        const g = ctx.createLinearGradient(x, y, x + TILE, y + TILE);
-        g.addColorStop(0, b.light);
-        g.addColorStop(0.55, b.mid);
-        g.addColorStop(1, b.dark);
-        ctx.fillStyle = g;
-      }
-      ctx.fillRect(x, y, TILE, TILE);
+    const drawIsoCube = (sx, sy, style) => {
+      const hw = TILE_W / 2;
+      const hh = TILE_H / 2;
 
-      // Borde biselado 3D
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ctx.fillRect(x, y + TILE - 3, TILE, 3);
-
-      // Brillo mineral
-      if (id === 6 || id === 7) {
-        ctx.fillStyle = id === 6 ? '#67e8f9' : '#fef08a';
-        ctx.fillRect(x + 6, y + 7, 7, 7);
-        ctx.fillRect(x + 17, y + 17, 6, 6);
-        ctx.fillRect(x + 18, y + 6, 5, 5);
-      }
-    };
-
-    const drawPlayer = (ctx, x, y, facing, walkFrame, activeTool) => {
-      ctx.save();
-      ctx.translate(x + 10, y + 20);
-      ctx.scale(facing, 1);
-
-      const swing = Math.sin(walkFrame * 0.25) * 6;
-
-      // Pierna trasera
-      ctx.fillStyle = '#1e3a8a';
-      ctx.fillRect(-4 - swing * 0.6, 4, 8, 16);
-
-      // Cuerpo (camiseta estilo Steve)
-      const bodyG = ctx.createLinearGradient(-7, -12, 7, 6);
-      bodyG.addColorStop(0, '#38bdf8');
-      bodyG.addColorStop(1, '#0369a1');
-      ctx.fillStyle = bodyG;
+      // Tapa superior
+      ctx.fillStyle = style.top;
       ctx.beginPath();
-      ctx.roundRect(-7, -12, 14, 18, 2);
+      ctx.moveTo(sx, sy - hh);
+      ctx.lineTo(sx + hw, sy);
+      ctx.lineTo(sx, sy + hh);
+      ctx.lineTo(sx - hw, sy);
+      ctx.closePath();
       ctx.fill();
 
-      // Pierna delantera
+      // Cara izquierda (luz media)
+      ctx.fillStyle = style.left;
+      ctx.beginPath();
+      ctx.moveTo(sx - hw, sy);
+      ctx.lineTo(sx, sy + hh);
+      ctx.lineTo(sx, sy + hh + BLOCK_H);
+      ctx.lineTo(sx - hw, sy + BLOCK_H);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cara derecha (sombra)
+      ctx.fillStyle = style.right;
+      ctx.beginPath();
+      ctx.moveTo(sx + hw, sy);
+      ctx.lineTo(sx, sy + hh);
+      ctx.lineTo(sx, sy + hh + BLOCK_H);
+      ctx.lineTo(sx + hw, sy + BLOCK_H);
+      ctx.closePath();
+      ctx.fill();
+
+      // Borde verde del pasto en los laterales
+      if (style.topEdge) {
+        ctx.fillStyle = style.topEdge;
+        ctx.beginPath();
+        ctx.moveTo(sx - hw, sy);
+        ctx.lineTo(sx, sy + hh);
+        ctx.lineTo(sx, sy + hh + 6);
+        ctx.lineTo(sx - hw, sy + 6);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#15803d';
+        ctx.beginPath();
+        ctx.moveTo(sx + hw, sy);
+        ctx.lineTo(sx, sy + hh);
+        ctx.lineTo(sx, sy + hh + 6);
+        ctx.lineTo(sx + hw, sy + 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Contorno suave para definir el 3D
+      ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - hh);
+      ctx.lineTo(sx + hw, sy);
+      ctx.lineTo(sx + hw, sy + BLOCK_H);
+      ctx.lineTo(sx, sy + hh + BLOCK_H);
+      ctx.lineTo(sx - hw, sy + BLOCK_H);
+      ctx.lineTo(sx - hw, sy);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Brillo mineral
+      if (style.ore) {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(sx - 5, sy - 2, 2.5, 0, Math.PI * 2);
+        ctx.arc(sx + 6, sy + 3, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    const drawPlayer3D = (sx, sy, facing, walkFrame, activeTool) => {
+      ctx.save();
+      ctx.translate(sx, sy);
+
+      // Sombra en el suelo
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 12, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.scale(facing, 1);
+      const swing = Math.sin(walkFrame * 0.3) * 5;
+
+      // Piernas
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(-5 - swing * 0.4, -14, 5, 14);
       ctx.fillStyle = '#2563eb';
-      ctx.fillRect(-4 + swing * 0.6, 4, 8, 16);
+      ctx.fillRect(1 + swing * 0.4, -14, 5, 14);
 
-      // Cabeza
-      const headG = ctx.createLinearGradient(-8, -28, 8, -12);
-      headG.addColorStop(0, '#fde68a');
-      headG.addColorStop(1, '#d97706');
-      ctx.fillStyle = headG;
-      ctx.fillRect(-8, -28, 16, 16);
+      // Torso estilo Steve
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(-7, -30, 14, 17);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-7, -30, 6, 17);
 
-      // Cabello
+      // Cabeza cúbica 3D
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(-7, -45, 14, 15);
       ctx.fillStyle = '#451a03';
-      ctx.fillRect(-8, -28, 16, 5);
-      ctx.fillRect(-8, -23, 4, 5);
-
-      // Ojo
+      ctx.fillRect(-7, -45, 14, 5);
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(2, -21, 3, 3);
+      ctx.fillRect(1, -37, 3, 3);
 
       // Brazo y herramienta
       ctx.save();
-      ctx.translate(2, -10);
-      ctx.rotate((-swing * 0.05) + 0.15);
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(-3, 0, 6, 12);
+      ctx.translate(4, -27);
+      ctx.rotate(-swing * 0.05);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-2, 0, 5, 12);
       if (activeTool === 'pick') {
         ctx.fillStyle = '#78350f';
-        ctx.fillRect(1, 8, 14, 3);
-        ctx.fillStyle = '#38bdf8';
-        ctx.fillRect(11, 2, 4, 14);
+        ctx.fillRect(0, 9, 13, 2.5);
+        ctx.fillStyle = '#67e8f9';
+        ctx.fillRect(10, 3, 3.5, 13);
       } else {
-        const b = BLOCKS[activeTool];
-        if (b) {
-          ctx.fillStyle = b.mid;
-          ctx.fillRect(3, 6, 9, 9);
+        const st = BLOCK_STYLES[activeTool];
+        if (st) {
+          ctx.fillStyle = st.top;
+          ctx.fillRect(2, 6, 8, 8);
         }
       }
       ctx.restore();
@@ -289,103 +338,95 @@ export default function BlockCraftGame({
       const dpr = window.devicePixelRatio || 1;
       const vw = canvas.clientWidth;
       const vh = canvas.clientHeight;
+      if (vw === 0 || vh === 0) {
+        animId = requestAnimationFrame(loop);
+        return;
+      }
       if (canvas.width !== Math.floor(vw * dpr) || canvas.height !== Math.floor(vh * dpr)) {
         canvas.width = Math.floor(vw * dpr);
         canvas.height = Math.floor(vh * dpr);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Movimiento horizontal
-      const pw = 20;
-      const ph = 40;
-      if (s.keys.left) {
-        s.vx = -3.4;
-        s.facing = -1;
-        s.walkFrame++;
-      } else if (s.keys.right) {
-        s.vx = 3.4;
-        s.facing = 1;
+      // Movimiento en el plano isométrico según el joystick
+      const speed = 0.085;
+      if (Math.hypot(s.joyX, s.joyY) > 0.08) {
+        const isoDx = (s.joyX + s.joyY) * speed;
+        const isoDy = (s.joyY - s.joyX) * speed;
+        const nx = Math.max(0.4, Math.min(MAP_W - 0.4, s.px + isoDx));
+        const ny = Math.max(0.4, Math.min(MAP_D - 0.4, s.py + isoDy));
+
+        const targetZ = getTopZ(s.world, nx, ny);
+        if (targetZ <= s.pz + 1.05) {
+          s.px = nx;
+          s.py = ny;
+        }
+        s.facing = s.joyX >= 0 ? 1 : -1;
         s.walkFrame++;
       } else {
-        s.vx = 0;
         s.walkFrame = 0;
       }
 
-      // Colisión X
-      let nextX = s.px + s.vx;
-      if (s.vx > 0) {
-        if (solidAt(nextX + pw, s.py + 4) || solidAt(nextX + pw, s.py + ph - 4)) {
-          nextX = Math.floor((nextX + pw) / TILE) * TILE - pw - 0.1;
-        }
-      } else if (s.vx < 0) {
-        if (solidAt(nextX, s.py + 4) || solidAt(nextX, s.py + ph - 4)) {
-          nextX = (Math.floor(nextX / TILE) + 1) * TILE + 0.1;
-        }
-      }
-      s.px = Math.max(2, Math.min(COLS * TILE - pw - 2, nextX));
-
-      // Salto y gravedad
-      if (s.keys.jump && s.onGround) {
-        s.vy = -8.6;
+      // Gravedad y salto en eje Z
+      const groundZ = getTopZ(s.world, s.px, s.py);
+      s.vz -= 0.022;
+      s.pz += s.vz;
+      if (s.pz <= groundZ) {
+        s.pz = groundZ;
+        s.vz = 0;
+        s.onGround = true;
+      } else {
         s.onGround = false;
       }
-      s.vy = Math.min(11, s.vy + 0.42);
 
-      // Colisión Y
-      let nextY = s.py + s.vy;
-      s.onGround = false;
-      if (s.vy > 0) {
-        if (solidAt(s.px + 2, nextY + ph) || solidAt(s.px + pw - 2, nextY + ph)) {
-          nextY = Math.floor((nextY + ph) / TILE) * TILE - ph;
-          s.vy = 0;
-          s.onGround = true;
-        }
-      } else if (s.vy < 0) {
-        if (solidAt(s.px + 2, nextY) || solidAt(s.px + pw - 2, nextY)) {
-          nextY = (Math.floor(nextY / TILE) + 1) * TILE;
-          s.vy = 0;
-        }
+      // Cámara centrada en el personaje
+      const targetOriginX = vw / 2 - (s.px - s.py) * (TILE_W / 2);
+      const targetOriginY = vh / 2 - (s.px + s.py) * (TILE_H / 2) + s.pz * BLOCK_H;
+      if (s.camX === 0 && s.camY === 0) {
+        s.camX = targetOriginX;
+        s.camY = targetOriginY;
+      } else {
+        s.camX += (targetOriginX - s.camX) * 0.16;
+        s.camY += (targetOriginY - s.camY) * 0.16;
       }
-      s.py = nextY;
 
-      // Cámara suave siguiendo al personaje
-      const targetCamX = Math.max(0, Math.min(COLS * TILE - vw, s.px + pw / 2 - vw / 2));
-      const targetCamY = Math.max(0, Math.min(ROWS * TILE - vh, s.py + ph / 2 - vh / 2));
-      s.camX += (targetCamX - s.camX) * 0.14;
-      s.camY += (targetCamY - s.camY) * 0.14;
-
-      // Dibujar cielo
+      // Cielo con degradado luminoso
       const sky = ctx.createLinearGradient(0, 0, 0, vh);
       sky.addColorStop(0, '#0284c7');
-      sky.addColorStop(0.55, '#7dd3fc');
+      sky.addColorStop(0.55, '#38bdf8');
       sky.addColorStop(1, '#e0f2fe');
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, vw, vh);
 
-      // Sol
-      ctx.fillStyle = '#fef08a';
-      ctx.fillRect(vw - 72, 26, 40, 40);
+      // Sol suave
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
+      ctx.beginPath();
+      ctx.arc(vw - 55, 52, 26, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Mundo visible
-      ctx.save();
-      ctx.translate(-s.camX, -s.camY);
+      // Dibujar cubos 3D en orden back-to-front (painter's algorithm)
+      const pDepth = Math.floor(s.px) + Math.floor(s.py);
+      let playerDrawn = false;
 
-      const startC = Math.max(0, Math.floor(s.camX / TILE));
-      const endC = Math.min(COLS - 1, Math.ceil((s.camX + vw) / TILE));
-      const startR = Math.max(0, Math.floor(s.camY / TILE));
-      const endR = Math.min(ROWS - 1, Math.ceil((s.camY + vh) / TILE));
-
-      for (let r = startR; r <= endR; r++) {
-        for (let c = startC; c <= endC; c++) {
-          const id = s.world[r][c];
-          if (id !== 0) drawBlock(ctx, c * TILE, r * TILE, id);
+      for (let d = 0; d <= (MAP_W - 1) + (MAP_D - 1); d++) {
+        for (let y = 0; y < MAP_D; y++) {
+          const x = d - y;
+          if (x < 0 || x >= MAP_W) continue;
+          for (let z = 0; z < MAX_H; z++) {
+            const id = s.world[y][x][z];
+            if (id !== 0) {
+              const { sx, sy } = toIso(x, y, z, s.camX, s.camY);
+              drawIsoCube(sx, sy, BLOCK_STYLES[id]);
+            }
+          }
+        }
+        if (!playerDrawn && d === pDepth) {
+          const pPos = toIso(s.px - 0.5, s.py - 0.5, s.pz - 0.2, s.camX, s.camY);
+          drawPlayer3D(pPos.sx, pPos.sy, s.facing, s.walkFrame, s.tool);
+          playerDrawn = true;
         }
       }
 
-      // Personaje
-      drawPlayer(ctx, s.px, s.py, s.facing, s.walkFrame, s.tool);
-
-      ctx.restore();
       animId = requestAnimationFrame(loop);
     };
 
@@ -393,31 +434,41 @@ export default function BlockCraftGame({
     return () => cancelAnimationFrame(animId);
   }, [mode]);
 
-  // Tocar en el canvas para minar o construir bloques
+  // Tocar cualquier bloque del mapa para minar o construir
   const handleCanvasTap = (e) => {
     if (mode !== 'playing' || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
+    const tx = e.clientX - rect.left;
+    const ty = e.clientY - rect.top;
     const s = stateRef.current;
-    const wx = e.clientX - rect.left + s.camX;
-    const wy = e.clientY - rect.top + s.camY;
-    const gx = Math.floor(wx / TILE);
-    const gy = Math.floor(wy / TILE);
 
-    if (gx < 0 || gx >= COLS || gy < 0 || gy >= ROWS) return;
+    // Buscar el cubo más cercano al toque (evaluando de arriba hacia abajo)
+    let hit = null;
+    let bestDist = 26;
+    for (let y = MAP_D - 1; y >= 0; y--) {
+      for (let x = MAP_W - 1; x >= 0; x--) {
+        for (let z = MAX_H - 1; z >= 0; z--) {
+          if (s.world[y][x][z] === 0) continue;
+          const sx = s.camX + (x - y) * (TILE_W / 2);
+          const sy = s.camY + (x + y) * (TILE_H / 2) - z * BLOCK_H;
+          const d = Math.hypot(tx - sx, ty - sy);
+          if (d < bestDist) {
+            bestDist = d;
+            hit = { x, y, z, id: s.world[y][x][z] };
+          }
+          break;
+        }
+      }
+    }
 
-    // Rango de alcance del personaje (hasta 4.5 bloques)
-    const pCx = s.px + 10;
-    const pCy = s.py + 20;
-    const dist = Math.hypot(wx - pCx, wy - pCy);
-    if (dist > TILE * 4.8) return;
-
-    const currentBlock = s.world[gy][gx];
+    if (!hit) return;
 
     if (s.tool === 'pick') {
-      if (currentBlock === 0) return;
-      s.world[gy][gx] = 0;
+      // No romper el suelo base en z = 0 para no caer al vacío
+      if (hit.z === 0) return;
+      s.world[hit.y][hit.x][hit.z] = 0;
 
-      if (currentBlock === 6) {
+      if (hit.id === 6) {
         s.diamonds += 1;
         s.score += 50;
         setDiamonds(s.diamonds);
@@ -425,34 +476,65 @@ export default function BlockCraftGame({
         if (s.diamonds >= targetDiamonds) {
           finishLevel(s.score + level * 20);
         }
-      } else if (currentBlock === 7) {
+      } else if (hit.id === 7) {
         s.score += 25;
         setScore(s.score);
       } else {
         s.score += 5;
         setScore(s.score);
-        if (currentBlock >= 1 && currentBlock <= 4) {
-          s.inv[currentBlock] = (s.inv[currentBlock] || 0) + 1;
+        if (hit.id >= 1 && hit.id <= 4) {
+          s.inv[hit.id] = (s.inv[hit.id] || 0) + 1;
           setInv({ ...s.inv });
         }
       }
     } else {
-      // Construir si está vacío y no encierra al personaje
-      const blockX = gx * TILE;
-      const blockY = gy * TILE;
-      const overlapsPlayer =
-        s.px < blockX + TILE &&
-        s.px + 20 > blockX &&
-        s.py < blockY + TILE &&
-        s.py + 40 > blockY;
-
-      if (currentBlock === 0 && !overlapsPlayer && (s.inv[s.tool] || 0) > 0) {
-        s.world[gy][gx] = s.tool;
+      // Colocar bloque encima del tocado
+      const nz = hit.z + 1;
+      if (nz < MAX_H && s.world[hit.y][hit.x][nz] === 0 && (s.inv[s.tool] || 0) > 0) {
+        s.world[hit.y][hit.x][nz] = s.tool;
         s.inv[s.tool] -= 1;
-        s.score += 3;
+        s.score += 5;
         setInv({ ...s.inv });
         setScore(s.score);
       }
+    }
+  };
+
+  // Joystick virtual táctil
+  const onJoyStart = (e) => {
+    e.stopPropagation();
+    const t = e.touches ? e.touches[0] : e;
+    joyOriginRef.current = { x: t.clientX, y: t.clientY };
+  };
+  const onJoyMove = (e) => {
+    e.stopPropagation();
+    if (!joyOriginRef.current) return;
+    const t = e.touches ? e.touches[0] : e;
+    const maxR = 34;
+    let dx = t.clientX - joyOriginRef.current.x;
+    let dy = t.clientY - joyOriginRef.current.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    stateRef.current.joyX = dx / maxR;
+    stateRef.current.joyY = dy / maxR;
+    setJoyUI({ dx, dy });
+  };
+  const onJoyEnd = () => {
+    joyOriginRef.current = null;
+    stateRef.current.joyX = 0;
+    stateRef.current.joyY = 0;
+    setJoyUI({ dx: 0, dy: 0 });
+  };
+
+  const handleJump = (e) => {
+    e.stopPropagation();
+    const s = stateRef.current;
+    if (s.onGround) {
+      s.vz = 0.25;
+      s.onGround = false;
     }
   };
 
@@ -462,7 +544,7 @@ export default function BlockCraftGame({
       <div style={menuScreenStyle}>
         <div style={menuCardStyle}>
           <div style={{ fontSize: '48px', marginBottom: '6px' }}>⛏️</div>
-          <h2 style={{ margin: 0, color: '#0f172a' }}>Block Craft</h2>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Block Craft 3D</h2>
           <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
             Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
           </p>
@@ -498,44 +580,64 @@ export default function BlockCraftGame({
         <span style={{ color: '#38bdf8' }}>{score} pts</span>
       </div>
 
-      {/* Área de juego interactiva */}
+      {/* Área 3D a pantalla completa real */}
       <div style={{ position: 'relative', flex: 1, width: '100%', overflow: 'hidden' }}>
         <canvas
           ref={canvasRef}
           onPointerDown={handleCanvasTap}
-          style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none' }}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }}
         />
 
-        {/* Controles táctiles de movimiento sobre el mapa */}
         {mode === 'playing' && (
           <>
-            <div style={{ position: 'absolute', bottom: '12px', left: '12px', display: 'flex', gap: '10px' }}>
-              <button
-                onPointerDown={(e) => { e.stopPropagation(); stateRef.current.keys.left = true; }}
-                onPointerUp={() => { stateRef.current.keys.left = false; }}
-                onPointerLeave={() => { stateRef.current.keys.left = false; }}
-                onPointerCancel={() => { stateRef.current.keys.left = false; }}
-                style={padBtnStyle}
-              >
-                ◀
-              </button>
-              <button
-                onPointerDown={(e) => { e.stopPropagation(); stateRef.current.keys.right = true; }}
-                onPointerUp={() => { stateRef.current.keys.right = false; }}
-                onPointerLeave={() => { stateRef.current.keys.right = false; }}
-                onPointerCancel={() => { stateRef.current.keys.right = false; }}
-                style={padBtnStyle}
-              >
-                ▶
-              </button>
+            {/* Joystick táctil 3D */}
+            <div
+              onTouchStart={onJoyStart}
+              onTouchMove={onJoyMove}
+              onTouchEnd={onJoyEnd}
+              onTouchCancel={onJoyEnd}
+              style={{
+                position: 'absolute',
+                bottom: '18px',
+                left: '18px',
+                width: '96px',
+                height: '96px',
+                borderRadius: '50%',
+                backgroundColor: 'rgba(15, 23, 42, 0.35)',
+                border: '2px solid rgba(255,255,255,0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                touchAction: 'none',
+              }}
+            >
+              <div style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '50%',
+                backgroundColor: 'rgba(255,255,255,0.75)',
+                transform: `translate(${joyUI.dx}px, ${joyUI.dy}px)`,
+                boxShadow: '0 4px 10px rgba(0,0,0,0.4)',
+              }} />
             </div>
 
+            {/* Botón de salto */}
             <button
-              onPointerDown={(e) => { e.stopPropagation(); stateRef.current.keys.jump = true; }}
-              onPointerUp={() => { stateRef.current.keys.jump = false; }}
-              onPointerLeave={() => { stateRef.current.keys.jump = false; }}
-              onPointerCancel={() => { stateRef.current.keys.jump = false; }}
-              style={{ ...padBtnStyle, position: 'absolute', bottom: '12px', right: '12px', width: '62px', height: '62px', borderRadius: '50%' }}
+              onPointerDown={handleJump}
+              style={{
+                position: 'absolute',
+                bottom: '28px',
+                right: '20px',
+                width: '68px',
+                height: '68px',
+                borderRadius: '50%',
+                border: '2px solid rgba(255,255,255,0.55)',
+                backgroundColor: 'rgba(15, 23, 42, 0.45)',
+                color: '#ffffff',
+                fontSize: '26px',
+                fontWeight: 'bold',
+                touchAction: 'none',
+              }}
             >
               ⬆
             </button>
@@ -555,7 +657,7 @@ export default function BlockCraftGame({
                 onClick={() => setTool(item.id)}
                 style={{
                   minWidth: '54px',
-                  height: '48px',
+                  height: '50px',
                   borderRadius: '10px',
                   border: active ? '3px solid #facc15' : '2px solid #475569',
                   background: active ? '#334155' : '#1e293b',
@@ -604,7 +706,6 @@ const menuScreenStyle = { flex: 1, minHeight: '100dvh', display: 'flex', alignIt
 const menuCardStyle = { width: '100%', maxWidth: '380px', backgroundColor: '#ffffff', borderRadius: '20px', padding: '24px', textAlign: 'center', boxShadow: '0 14px 36px rgba(0,0,0,0.35)' };
 const playScreenStyle = { flex: 1, width: '100%', height: '100dvh', display: 'flex', flexDirection: 'column', backgroundColor: '#0f172a', color: '#f8fafc', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center', overflow: 'hidden' };
 const hudStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '14px', fontWeight: 'bold', padding: '8px 10px', backgroundColor: '#0f172a' };
-const padBtnStyle = { width: '56px', height: '56px', borderRadius: '14px', border: '2px solid rgba(255,255,255,0.45)', backgroundColor: 'rgba(15,23,42,0.55)', color: '#ffffff', fontSize: '22px', fontWeight: 'bold', cursor: 'pointer', touchAction: 'none' };
 const levelBtnStyle = { width: '40px', height: '40px', borderRadius: '10px', border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', fontSize: '20px', fontWeight: 'bold', cursor: 'pointer' };
 const primaryBtn = { padding: '14px', borderRadius: '12px', border: 'none', color: '#ffffff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' };
 const backBtn = { padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' };
