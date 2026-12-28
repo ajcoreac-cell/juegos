@@ -9,6 +9,7 @@ import SkyJumpGame from './SkyJumpGame';
 import AirHockeyGame from './AirHockeyGame';
 import PinballGame from './PinballGame';
 import WhackGame from './WhackGame';
+import PirinolaGame from './PirinolaGame';
 import BlockCraftGame from './BlockCraftGame';
 import SpaceInvadersGame from './SpaceInvadersGame';
 import AsteroidsGame from './AsteroidsGame';
@@ -45,8 +46,9 @@ const GAMES = [
   { id: 'petcare', title: 'Cuidado de Mascota', category: 'Moda & Estilo', description: 'Alimenta, baña y juega con tu gatito.', icon: '🐱', iconBg: '#ccfbf1', totalLevels: 100, unlocked: true },
   { id: 'beads', title: 'Taller de Pulseras', category: 'Moda & Estilo', description: 'Ensarta cuentas 3D siguiendo patrones.', icon: '📿', iconBg: '#fdf2f8', totalLevels: 100, unlocked: true },
 
-  // ARCADE (10)
-  { id: 'snake', title: 'Snake Neo', category: 'Arcade', description: 'Serpiente 3D con laberintos y velocidad.', icon: '🐍', iconBg: '#dcfce7', totalLevels: 100, unlocked: true, multiplayer: true },
+  // ARCADE (11)
+  { id: 'pirinola', title: 'Pirinola Navideña', category: 'Arcade', description: 'Gira la pirinola 3D y gana todas las monedas.', icon: '🎄', iconBg: '#dcfce7', totalLevels: 1, unlocked: true, multiplayer: true },
+  { id: 'snake', title: 'Snake 360° PRO', category: 'Arcade', description: 'Control 360° manual, turbo y presas móviles.', icon: '🐍', iconBg: '#dcfce7', totalLevels: 100, unlocked: true },
   { id: 'breakout', title: 'Brick Breaker', category: 'Arcade', description: 'Rompe bloques 3D con física ágil.', icon: '🧱', iconBg: '#dbeafe', totalLevels: 100, unlocked: true },
   { id: 'pong', title: 'Pong Arcade', category: 'Arcade', description: 'Duelo clásico contra IA o 2 jugadores.', icon: '🏓', iconBg: '#f3e8ff', totalLevels: 100, unlocked: true, multiplayer: true },
   { id: 'pacman', title: 'Pac-Maze', category: 'Arcade', description: 'Come puntos y huye en laberintos.', icon: '🟡', iconBg: '#fef08a', totalLevels: 100, unlocked: true },
@@ -166,6 +168,7 @@ export default function App() {
       case 'nails': return <NailArtGame {...commonProps} />;
       case 'petcare': return <PetCareGame {...commonProps} />;
       case 'beads': return <BeadCraftGame {...commonProps} />;
+      case 'pirinola': return <PirinolaGame {...commonProps} />;
       case 'snake': return <SnakeGame {...commonProps} />;
       case 'breakout': return <BreakoutGame {...commonProps} />;
       case 'pong': return <PongGame {...commonProps} />;
