@@ -1,12 +1,22 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-const FACES = [
-  { id: 'pon1', label: 'PON 1', color: '#dc2626', light: '#fca5a5', desc: 'Pones 1 moneda en el bote' },
-  { id: 'toma1', label: 'TOMA 1', color: '#16a34a', light: '#86efac', desc: 'Tomas 1 moneda del bote' },
-  { id: 'pon2', label: 'PON 2', color: '#b91c1c', light: '#fecaca', desc: 'Pones 2 monedas en el bote' },
-  { id: 'toma2', label: 'TOMA 2', color: '#15803d', light: '#bbf7d0', desc: 'Tomas 2 monedas del bote' },
-  { id: 'todos', label: 'TODOS PONEN', color: '#d97706', light: '#fde047', desc: '¡Todos ponen 1 moneda!' },
-  { id: 'todo', label: 'TOMA TODO', color: '#eab308', light: '#fef9c3', desc: '¡Te llevas TODO el bote!' },
+const BOARD_SPACES = [
+  { id: 'salida', label: 'SALIDA', sub: '+2', color: '#16a34a', light: '#86efac', type: 'bonus', value: 2 },
+  { id: 'pon1', label: 'PON 1', sub: '🪙', color: '#dc2626', light: '#fca5a5', type: 'pon', value: 1 },
+  { id: 'toma1', label: 'TOMA 1', sub: '🪙', color: '#15803d', light: '#bbf7d0', type: 'toma', value: 1 },
+  { id: 'avanza', label: 'AVANZA', sub: '+2', color: '#0284c7', light: '#bae6fd', type: 'move', value: 2 },
+  { id: 'pon2', label: 'PON 2', sub: '🪙', color: '#b91c1c', light: '#fecaca', type: 'pon', value: 2 },
+  { id: 'todos', label: 'TODOS', sub: 'PON 1', color: '#d97706', light: '#fde047', type: 'todos', value: 1 },
+  { id: 'toma2', label: 'TOMA 2', sub: '🪙', color: '#16a34a', light: '#86efac', type: 'toma', value: 2 },
+  { id: 'retro', label: 'ATRAS', sub: '-2', color: '#7c3aed', light: '#ddd6fe', type: 'move', value: -2 },
+  { id: 'todo', label: 'TOMA', sub: 'TODO', color: '#eab308', light: '#fef9c3', type: 'todo', value: 0 },
+  { id: 'pon1b', label: 'PON 1', sub: '🪙', color: '#dc2626', light: '#fca5a5', type: 'pon', value: 1 },
+  { id: 'descanso', label: 'REPOSO', sub: '❄️', color: '#475569', light: '#cbd5e1', type: 'rest', value: 0 },
+  { id: 'toma1b', label: 'TOMA 1', sub: '🪙', color: '#15803d', light: '#bbf7d0', type: 'toma', value: 1 },
+  { id: 'pon2b', label: 'PON 2', sub: '🪙', color: '#b91c1c', light: '#fecaca', type: 'pon', value: 2 },
+  { id: 'avanza2', label: 'AVANZA', sub: '+3', color: '#0284c7', light: '#bae6fd', type: 'move', value: 3 },
+  { id: 'todos2', label: 'TODOS', sub: 'PON 1', color: '#d97706', light: '#fde047', type: 'todos', value: 1 },
+  { id: 'retro2', label: 'ATRAS', sub: '-3', color: '#7c3aed', light: '#ddd6fe', type: 'move', value: -3 },
 ];
 
 const PLAYER_THEMES = [
@@ -26,7 +36,7 @@ export default function PirinolaGame({
 }) {
   const defaultCoins = difficulty === 'easy' ? 50 : difficulty === 'normal' ? 30 : 20;
 
-  const [mode, setMode] = useState('menu'); // 'menu' | 'playing' | 'won'
+  const [mode, setMode] = useState('menu');
   const [playerCount, setPlayerCount] = useState(2);
   const [initialCoins, setInitialCoins] = useState(defaultCoins);
   const [players, setPlayers] = useState([]);
@@ -34,8 +44,8 @@ export default function PirinolaGame({
   const [turn, setTurn] = useState(0);
   const [rounds, setRounds] = useState(0);
   const [spinning, setSpinning] = useState(false);
-  const [lastFace, setLastFace] = useState(null);
-  const [statusMsg, setStatusMsg] = useState('¡Toca la pirinola para girar!');
+  const [lastRoll, setLastRoll] = useState(null);
+  const [statusMsg, setStatusMsg] = useState('¡Toca la pirinola para girar y avanzar!');
   const [winner, setWinner] = useState(null);
 
   const canvasRef = useRef(null);
@@ -44,11 +54,12 @@ export default function PirinolaGame({
     speed: 0,
     wobble: 0,
     spinning: false,
-    snow: Array.from({ length: 28 }, () => ({
+    pendingRoll: 1,
+    snow: Array.from({ length: 24 }, () => ({
       x: Math.random(),
       y: Math.random(),
-      r: 1.5 + Math.random() * 2.5,
-      s: 0.0015 + Math.random() * 0.0025,
+      r: 1.5 + Math.random() * 2.2,
+      s: 0.0012 + Math.random() * 0.0022,
     })),
   });
 
@@ -58,7 +69,8 @@ export default function PirinolaGame({
       name: PLAYER_THEMES[i].name,
       icon: PLAYER_THEMES[i].icon,
       color: PLAYER_THEMES[i].color,
-      coins: coins - 1, // todos ponen 1 al inicio
+      coins: coins - 1,
+      pos: 0,
       out: false,
     }));
     setPlayerCount(count);
@@ -67,47 +79,56 @@ export default function PirinolaGame({
     setPot(count);
     setTurn(0);
     setRounds(0);
-    setLastFace(null);
+    setLastRoll(null);
     setWinner(null);
     setSpinning(false);
-    setStatusMsg(`Turno de ${PLAYER_THEMES[0].icon} ${PLAYER_THEMES[0].name} • ¡Toca para girar!`);
+    setStatusMsg(`Turno de ${PLAYER_THEMES[0].icon} ${PLAYER_THEMES[0].name} • ¡Gira para avanzar!`);
     setMode('playing');
   };
 
-  // Aplicar el resultado de la cara que salió
-  const applyResult = useCallback(
-    (face) => {
-      let nextPlayers = players.map((p) => ({ ...p }));
+  const applySpaceEffect = useCallback(
+    (roll) => {
+      const nextPlayers = players.map((p) => ({ ...p }));
       let nextPot = pot;
       const cur = nextPlayers[turn];
+      const total = BOARD_SPACES.length;
 
-      if (face.id === 'pon1') {
-        const pay = Math.min(cur.coins, 1);
-        cur.coins -= pay;
-        nextPot += pay;
-      } else if (face.id === 'pon2') {
-        const pay = Math.min(cur.coins, 2);
-        cur.coins -= pay;
-        nextPot += pay;
-      } else if (face.id === 'toma1') {
-        const take = Math.min(nextPot, 1);
+      // Avanzar según el giro
+      cur.pos = (cur.pos + roll) % total;
+      let space = BOARD_SPACES[cur.pos];
+      let note = `${cur.icon} avanzó ${roll} a ${space.label}`;
+
+      // Si cae en AVANZA o ATRAS, se mueve una vez más y ejecuta esa casilla
+      if (space.type === 'move') {
+        const delta = space.value;
+        cur.pos = (cur.pos + delta + total) % total;
+        const targetSpace = BOARD_SPACES[cur.pos];
+        note = `${cur.icon} avanzó ${roll}, ${space.label} (${delta > 0 ? '+' : ''}${delta}) → ${targetSpace.label}`;
+        space = targetSpace;
+      }
+
+      if (space.type === 'bonus') {
+        const take = Math.min(nextPot, space.value);
         cur.coins += take;
         nextPot -= take;
-      } else if (face.id === 'toma2') {
-        const take = Math.min(nextPot, 2);
+      } else if (space.type === 'pon') {
+        const pay = Math.min(cur.coins, space.value);
+        cur.coins -= pay;
+        nextPot += pay;
+      } else if (space.type === 'toma') {
+        const take = Math.min(nextPot, space.value);
         cur.coins += take;
         nextPot -= take;
-      } else if (face.id === 'todos') {
+      } else if (space.type === 'todos') {
         nextPlayers.forEach((p) => {
           if (!p.out && p.coins > 0) {
             p.coins -= 1;
             nextPot += 1;
           }
         });
-      } else if (face.id === 'todo') {
+      } else if (space.type === 'todo') {
         cur.coins += nextPot;
         nextPot = 0;
-        // Si el bote queda vacío, todos los activos ponen 1 para seguir jugando
         nextPlayers.forEach((p) => {
           if (!p.out && p.coins > 0) {
             p.coins -= 1;
@@ -116,14 +137,13 @@ export default function PirinolaGame({
         });
       }
 
-      // Eliminar a los que se quedaron sin monedas
       nextPlayers.forEach((p) => {
         if (p.coins <= 0) p.out = true;
       });
 
       setPlayers(nextPlayers);
       setPot(nextPot);
-      setLastFace(face);
+      setLastRoll(roll);
       setRounds((r) => r + 1);
 
       const alive = nextPlayers.filter((p) => !p.out);
@@ -139,18 +159,16 @@ export default function PirinolaGame({
         return;
       }
 
-      // Siguiente jugador vivo
       let nextTurn = (turn + 1) % nextPlayers.length;
       while (nextPlayers[nextTurn].out) {
         nextTurn = (nextTurn + 1) % nextPlayers.length;
       }
       setTurn(nextTurn);
-      setStatusMsg(`${cur.icon} sacó ${face.label} • Ahora gira ${nextPlayers[nextTurn].icon} ${nextPlayers[nextTurn].name}`);
+      setStatusMsg(`${note} • Turno de ${nextPlayers[nextTurn].icon}`);
     },
     [players, pot, turn, onSaveProgress]
   );
 
-  // Bucle de renderizado 3D en Canvas
   useEffect(() => {
     if (mode !== 'playing' && mode !== 'won') return;
     const canvas = canvasRef.current;
@@ -173,16 +191,16 @@ export default function PirinolaGame({
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Fondo tapete navideño rojo-verde oscuro
-      const bg = ctx.createRadialGradient(vw / 2, vh * 0.48, 20, vw / 2, vh * 0.5, vh * 0.78);
+      // Fondo navideño
+      const bg = ctx.createRadialGradient(vw / 2, vh / 2, 20, vw / 2, vh / 2, Math.max(vw, vh) * 0.72);
       bg.addColorStop(0, '#166534');
-      bg.addColorStop(0.55, '#14532d');
+      bg.addColorStop(0.6, '#14532d');
       bg.addColorStop(1, '#052e16');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, vw, vh);
 
-      // Nieve cayendo suave
-      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      // Nieve suave
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
       a.snow.forEach((f) => {
         f.y += f.s;
         if (f.y > 1) {
@@ -195,109 +213,121 @@ export default function PirinolaGame({
       });
 
       const cx = vw / 2;
-      const cy = vh * 0.54;
+      const cy = vh / 2;
+      const minDim = Math.min(vw, vh);
+      const boardR = minDim * 0.39;
+      const tileSize = Math.max(36, minDim * 0.115);
 
-      // Mesa / círculo dorado central
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
-      ctx.lineWidth = 4;
+      // Anillo guía del tablero
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.38)';
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.ellipse(cx, cy + 52, Math.min(vw * 0.42, 160), 50, 0, 0, Math.PI * 2);
+      ctx.arc(cx, cy, boardR, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Monedas doradas en el bote central (hasta 30 monedas visibles en pilas)
-      const visibleCoins = Math.min(pot, 30);
-      for (let i = 0; i < visibleCoins; i++) {
-        const ring = Math.floor(i / 10);
-        const pos = i % 10;
-        const ang = (pos / 10) * Math.PI * 2 + ring * 0.35;
-        const rad = 52 + ring * 22;
-        const mx = cx + Math.cos(ang) * rad;
-        const my = cy + 50 + Math.sin(ang) * (rad * 0.32);
+      // Dibujar las 16 casillas del tablero
+      BOARD_SPACES.forEach((sp, idx) => {
+        const ang = (idx / BOARD_SPACES.length) * Math.PI * 2 - Math.PI / 2;
+        const tx = cx + Math.cos(ang) * boardR;
+        const ty = cy + Math.sin(ang) * boardR;
 
-        const cg = ctx.createRadialGradient(mx - 3, my - 3, 1, mx, my, 10);
-        cg.addColorStop(0, '#fef9c3');
-        cg.addColorStop(0.55, '#eab308');
-        cg.addColorStop(1, '#854d0e');
-        ctx.fillStyle = cg;
+        // Sombra casilla
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
         ctx.beginPath();
-        ctx.ellipse(mx, my, 10, 6.5, 0, 0, Math.PI * 2);
+        ctx.roundRect(tx - tileSize / 2 + 2, ty - tileSize / 2 + 3, tileSize, tileSize, 8);
         ctx.fill();
-        ctx.strokeStyle = '#713f12';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
 
-      // Actualizar física de giro de la pirinola
+        // Fondo casilla con volumen
+        const tg = ctx.createLinearGradient(tx - tileSize / 2, ty - tileSize / 2, tx + tileSize / 2, ty + tileSize / 2);
+        tg.addColorStop(0, sp.light);
+        tg.addColorStop(0.35, sp.color);
+        tg.addColorStop(1, '#0f172a');
+        ctx.fillStyle = tg;
+        ctx.beginPath();
+        ctx.roundRect(tx - tileSize / 2, ty - tileSize / 2, tileSize, tileSize, 8);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Texto casilla
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${Math.max(8, Math.floor(tileSize * 0.21))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(sp.label, tx, ty - tileSize * 0.14);
+        ctx.font = `bold ${Math.max(8, Math.floor(tileSize * 0.22))}px sans-serif`;
+        ctx.fillText(sp.sub, tx, ty + tileSize * 0.18);
+
+        // Fichas de jugadores que están en esta casilla
+        const here = players.filter((p) => !p.out && p.pos === idx);
+        here.forEach((p, k) => {
+          const offsetX = here.length === 1 ? 0 : (k % 2 === 0 ? -9 : 9);
+          const offsetY = here.length <= 2 ? -tileSize * 0.52 : (k < 2 ? -tileSize * 0.62 : -tileSize * 0.38);
+          ctx.font = `${Math.max(15, Math.floor(tileSize * 0.44))}px serif`;
+          ctx.fillText(p.icon, tx + offsetX, ty + offsetY);
+        });
+      });
+
+      // Actualizar física de giro de la pirinola en el centro
       if (a.spinning) {
         a.angle += a.speed;
-        a.speed *= 0.968;
+        a.speed *= 0.964;
         a.wobble = Math.sin(a.angle * 0.7) * Math.min(0.18, a.speed * 0.4);
         if (a.speed < 0.03) {
           a.speed = 0;
           a.wobble = 0;
           a.spinning = false;
           setSpinning(false);
-          const result = FACES[Math.floor(Math.random() * FACES.length)];
-          setTimeout(() => applyResult(result), 40);
+          const finalRoll = a.pendingRoll;
+          setTimeout(() => applySpaceEffect(finalRoll), 30);
         }
       }
 
-      // Dibujar Pirinola 3D
+      // Dibujar Pirinola 3D en el centro del tablero
       ctx.save();
-      ctx.translate(cx, cy + 44);
+      ctx.translate(cx, cy + 16);
 
-      // Sombra en la mesa
       ctx.fillStyle = 'rgba(0,0,0,0.38)';
       ctx.beginPath();
-      ctx.ellipse(0, 12, 34, 13, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 12, 26, 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.rotate(a.wobble);
 
-      // Punta inferior (trompo)
-      const tipG = ctx.createLinearGradient(-28, -28, 28, 12);
-      tipG.addColorStop(0, '#fef08a');
-      tipG.addColorStop(0.5, '#d97706');
-      tipG.addColorStop(1, '#78350f');
-      ctx.fillStyle = tipG;
+      // Punta
+      ctx.fillStyle = '#d97706';
       ctx.beginPath();
-      ctx.moveTo(-36, -24);
-      ctx.lineTo(36, -24);
-      ctx.lineTo(0, 12);
+      ctx.moveTo(-24, -14);
+      ctx.lineTo(24, -14);
+      ctx.lineTo(0, 10);
       ctx.closePath();
       ctx.fill();
 
-      // Cuerpo hexagonal giratorio
-      const faceIdx = Math.abs(Math.floor(a.angle * 2)) % FACES.length;
-      const curFace = a.spinning ? FACES[faceIdx] : lastFace || FACES[0];
-
-      const bodyG = ctx.createLinearGradient(-46, -86, 46, -24);
-      bodyG.addColorStop(0, curFace.light);
-      bodyG.addColorStop(0.35, curFace.color);
-      bodyG.addColorStop(1, '#1e293b');
+      // Cuerpo
+      const displayNum = a.spinning ? ((Math.floor(a.angle * 2) % 6) + 1) : (lastRoll || '?');
+      const bodyG = ctx.createLinearGradient(-28, -56, 28, -14);
+      bodyG.addColorStop(0, '#fca5a5');
+      bodyG.addColorStop(0.5, '#dc2626');
+      bodyG.addColorStop(1, '#7f1d1d');
       ctx.fillStyle = bodyG;
       ctx.beginPath();
-      ctx.roundRect(-42, -88, 84, 66, 8);
+      ctx.roundRect(-28, -58, 56, 46, 8);
       ctx.fill();
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      // Texto de la cara visible
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 13px sans-serif';
+      ctx.font = 'bold 26px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(curFace.label, 0, -55);
+      ctx.fillText(String(displayNum), 0, -35);
 
-      // Mango superior
-      const handleG = ctx.createLinearGradient(-12, -138, 12, -88);
-      handleG.addColorStop(0, '#fef08a');
-      handleG.addColorStop(0.5, '#ca8a04');
-      handleG.addColorStop(1, '#713f12');
-      ctx.fillStyle = handleG;
+      // Mango
+      ctx.fillStyle = '#eab308';
       ctx.beginPath();
-      ctx.roundRect(-10, -134, 20, 48, 8);
+      ctx.roundRect(-7, -86, 14, 30, 6);
       ctx.fill();
 
       ctx.restore();
@@ -307,11 +337,12 @@ export default function PirinolaGame({
 
     animId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(animId);
-  }, [mode, pot, lastFace, applyResult]);
+  }, [mode, players, lastRoll, applySpaceEffect]);
 
   const handleSpin = () => {
     if (mode !== 'playing' || spinning) return;
-    animRef.current.speed = 0.52 + Math.random() * 0.28;
+    animRef.current.pendingRoll = 1 + Math.floor(Math.random() * 6);
+    animRef.current.speed = 0.55 + Math.random() * 0.25;
     animRef.current.spinning = true;
     setSpinning(true);
     setStatusMsg('¡Girando la pirinola...!');
@@ -324,7 +355,7 @@ export default function PirinolaGame({
           <div style={{ fontSize: '50px', marginBottom: '6px' }}>🎄</div>
           <h2 style={{ margin: 0, color: '#0f172a' }}>Pirinola Navideña 3D</h2>
           <p style={{ margin: '6px 0 16px', fontSize: '13px', color: '#64748b' }}>
-            Pon 1, Pon 2, Toma 1, Toma 2, Todos Ponen y ¡Toma Todo!
+            Tablero de 16 casillas + Pirinola 3D giratoria en el centro
           </p>
 
           <div style={{ marginBottom: '14px' }}>
@@ -391,22 +422,20 @@ export default function PirinolaGame({
 
   return (
     <div style={playScreenStyle}>
-      {/* HUD superior */}
       <div style={hudStyle}>
         <button onClick={() => setMode('menu')} style={exitBtn}>← Salir</button>
         <span style={{ color: '#fef08a' }}>🪙 Bote: {pot}</span>
         <span style={{ fontSize: '12px', color: '#bbf7d0' }}>Giros: {rounds}</span>
       </div>
 
-      {/* Marcador de jugadores */}
-      <div style={{ display: 'flex', gap: '6px', padding: '6px 8px', justifyContent: 'center', flexWrap: 'wrap', backgroundColor: '#052e16' }}>
+      <div style={{ display: 'flex', gap: '6px', padding: '6px 8px', justifyContent: 'center', backgroundColor: '#052e16' }}>
         {players.map((p, idx) => (
           <div
             key={p.id}
             style={{
               flex: 1,
-              minWidth: '72px',
-              padding: '6px 4px',
+              minWidth: '68px',
+              padding: '5px 4px',
               borderRadius: '10px',
               border: turn === idx && mode === 'playing' ? '2px solid #fde047' : '1px solid rgba(255,255,255,0.2)',
               backgroundColor: p.out ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.1)',
@@ -414,19 +443,17 @@ export default function PirinolaGame({
               fontSize: '11px',
             }}
           >
-            <div style={{ fontSize: '18px' }}>{p.icon}</div>
+            <div style={{ fontSize: '16px' }}>{p.icon}</div>
             <div style={{ fontWeight: 'bold' }}>{p.name}</div>
             <div style={{ color: '#fde047', fontWeight: 'bold' }}>🪙 {p.coins}</div>
           </div>
         ))}
       </div>
 
-      {/* Mensaje de estado */}
-      <div style={{ padding: '6px 10px', fontSize: '13px', fontWeight: 'bold', color: '#fef08a', backgroundColor: '#052e16' }}>
+      <div style={{ padding: '4px 10px', fontSize: '12px', fontWeight: 'bold', color: '#fef08a', backgroundColor: '#052e16' }}>
         {statusMsg}
       </div>
 
-      {/* Canvas 3D */}
       <div style={{ position: 'relative', flex: 1, width: '100%', overflow: 'hidden' }}>
         <canvas
           ref={canvasRef}
@@ -435,7 +462,6 @@ export default function PirinolaGame({
         />
       </div>
 
-      {/* Botón inferior */}
       {mode === 'playing' && (
         <div style={{ padding: '10px 14px 16px', backgroundColor: '#052e16' }}>
           <button
@@ -449,7 +475,7 @@ export default function PirinolaGame({
               fontSize: '16px',
             }}
           >
-            {spinning ? '🌀 Girando...' : `🔄 Girar Pirinola (${players[turn]?.icon} ${players[turn]?.name})`}
+            {spinning ? '🌀 Girando...' : `🔄 Girar y Avanzar (${players[turn]?.icon} ${players[turn]?.name})`}
           </button>
         </div>
       )}
