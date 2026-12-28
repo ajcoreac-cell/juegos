@@ -20,8 +20,13 @@ import ArcheryGame from './ArcheryGame';
 import CopterCaveGame from './CopterCaveGame';
 import FruitSliceGame from './FruitSliceGame';
 import BombMazeGame from './BombMazeGame';
+import FashionStudioGame from './FashionStudioGame';
+import CakeDecorGame from './CakeDecorGame';
+import NailArtGame from './NailArtGame';
+import PetCareGame from './PetCareGame';
+import BeadCraftGame from './BeadCraftGame';
 
-const CATEGORIES = ['Todos', '2 Jugadores', 'Arcade', 'Acción', 'Aventura 3D'];
+const CATEGORIES = ['Todos', '2 Jugadores', 'Arcade', 'Acción', 'Aventura 3D', 'Moda & Estilo'];
 
 const DIFFICULTIES = [
   { id: 'easy', label: 'Fácil', color: '#16a34a', bg: '#dcfce7' },
@@ -32,6 +37,13 @@ const DIFFICULTIES = [
 const GAMES = [
   // AVENTURA 3D (1)
   { id: 'blockcraft', title: 'Block Craft 3D', category: 'Aventura 3D', description: 'Mundo 1000x1000, animales, misiones y construcción.', icon: '⛏️', iconBg: '#dcfce7', totalLevels: 100, unlocked: true },
+
+  // MODA & ESTILO (5)
+  { id: 'fashion', title: 'Estudio de Moda', category: 'Moda & Estilo', description: 'Combina peinados, vestidos, extras y zapatos.', icon: '👗', iconBg: '#fce7f3', totalLevels: 100, unlocked: true },
+  { id: 'cake', title: 'Salón de Pasteles', category: 'Moda & Estilo', description: 'Arma y decora pasteles 3D por pisos.', icon: '🎂', iconBg: '#ffe4e6', totalLevels: 100, unlocked: true },
+  { id: 'nails', title: 'Salón de Uñas', category: 'Moda & Estilo', description: 'Pinta uñas brillantes y agrega stickers.', icon: '💅', iconBg: '#f3e8ff', totalLevels: 100, unlocked: true },
+  { id: 'petcare', title: 'Cuidado de Mascota', category: 'Moda & Estilo', description: 'Alimenta, baña y juega con tu gatito.', icon: '🐱', iconBg: '#ccfbf1', totalLevels: 100, unlocked: true },
+  { id: 'beads', title: 'Taller de Pulseras', category: 'Moda & Estilo', description: 'Ensarta cuentas 3D siguiendo patrones.', icon: '📿', iconBg: '#fdf2f8', totalLevels: 100, unlocked: true },
 
   // ARCADE (10)
   { id: 'snake', title: 'Snake Neo', category: 'Arcade', description: 'Serpiente 3D con laberintos y velocidad.', icon: '🐍', iconBg: '#dcfce7', totalLevels: 100, unlocked: true, multiplayer: true },
@@ -149,6 +161,11 @@ export default function App() {
 
     switch (activeGameId) {
       case 'blockcraft': return <BlockCraftGame {...commonProps} />;
+      case 'fashion': return <FashionStudioGame {...commonProps} />;
+      case 'cake': return <CakeDecorGame {...commonProps} />;
+      case 'nails': return <NailArtGame {...commonProps} />;
+      case 'petcare': return <PetCareGame {...commonProps} />;
+      case 'beads': return <BeadCraftGame {...commonProps} />;
       case 'snake': return <SnakeGame {...commonProps} />;
       case 'breakout': return <BreakoutGame {...commonProps} />;
       case 'pong': return <PongGame {...commonProps} />;
