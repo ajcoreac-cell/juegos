@@ -9,6 +9,7 @@ import SkyJumpGame from './SkyJumpGame';
 import AirHockeyGame from './AirHockeyGame';
 import PinballGame from './PinballGame';
 import WhackGame from './WhackGame';
+import BlockCraftGame from './BlockCraftGame';
 import SpaceInvadersGame from './SpaceInvadersGame';
 import AsteroidsGame from './AsteroidsGame';
 import StarForceGame from './StarForceGame';
@@ -29,7 +30,7 @@ const DIFFICULTIES = [
 ];
 
 const GAMES = [
-  // ARCADE (10)
+  // ARCADE (11)
   { id: 'snake', title: 'Snake Neo', category: 'Arcade', description: 'Serpiente con laberintos y velocidad.', icon: '🐍', iconBg: '#dcfce7', totalLevels: 100, unlocked: true, multiplayer: true },
   { id: 'breakout', title: 'Brick Breaker', category: 'Arcade', description: 'Rompe bloques con power-ups.', icon: '🧱', iconBg: '#dbeafe', totalLevels: 100, unlocked: true },
   { id: 'pong', title: 'Pong Arcade', category: 'Arcade', description: 'Duelo clásico contra IA o 2 jugadores.', icon: '🏓', iconBg: '#f3e8ff', totalLevels: 100, unlocked: true, multiplayer: true },
@@ -40,6 +41,7 @@ const GAMES = [
   { id: 'airhockey', title: 'Air Hockey', category: 'Arcade', description: 'Hockey de mesa a alta velocidad.', icon: '🏒', iconBg: '#fee2e2', totalLevels: 100, unlocked: true, multiplayer: true },
   { id: 'pinball', title: 'Mini Pinball', category: 'Arcade', description: 'Rebotes y combos en mesa retro.', icon: '🔮', iconBg: '#f3e8ff', totalLevels: 100, unlocked: true },
   { id: 'whack', title: 'Golpea al Topo', category: 'Arcade', description: 'Reflejos rápidos por rondas.', icon: '🔨', iconBg: '#fef3c7', totalLevels: 100, unlocked: true, multiplayer: true },
+  { id: 'blockcraft', title: 'Block Craft', category: 'Arcade', description: 'Recorre el mapa, mina diamantes y construye.', icon: '⛏️', iconBg: '#dcfce7', totalLevels: 100, unlocked: true },
 
   // ACCIÓN Y DISPAROS (10)
   { id: 'space', title: 'Space Invaders', category: 'Acción', description: 'Oleadas espaciales y jefes.', icon: '👾', iconBg: '#e0e7ff', totalLevels: 100, unlocked: true },
@@ -190,6 +192,7 @@ export default function App() {
       case 'airhockey': return <AirHockeyGame {...commonProps} />;
       case 'pinball': return <PinballGame {...commonProps} />;
       case 'whack': return <WhackGame {...commonProps} />;
+      case 'blockcraft': return <BlockCraftGame {...commonProps} />;
       case 'space': return <SpaceInvadersGame {...commonProps} />;
       case 'asteroids': return <AsteroidsGame {...commonProps} />;
       case 'galaga': return <StarForceGame {...commonProps} />;
