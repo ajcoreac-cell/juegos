@@ -1,66 +1,49 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-const COLS = 6;
-const ROWS = 10;
-const TOTAL = COLS * ROWS; // 60 casillas
-
-const LADDERS = {
-  3: 15,
-  9: 22,
-  17: 29,
-  26: 41,
-  33: 47,
-  44: 56,
-};
-
-const TRAPS = {
-  14: 5,
-  23: 11,
-  31: 19,
-  38: 25,
-  49: 34,
-  57: 42,
-};
-
-const SPACE_TYPES = [
-  { id: 'normal', label: '', sub: '', color: '#1e293b', light: '#475569', type: 'normal', value: 0 },
-  { id: 'pon1', label: 'PON', sub: '-1', color: '#dc2626', light: '#fca5a5', type: 'pon', value: 1 },
-  { id: 'toma1', label: 'TOMA', sub: '+1', color: '#16a34a', light: '#86efac', type: 'toma', value: 1 },
-  { id: 'pon2', label: 'PON', sub: '-2', color: '#b91c1c', light: '#fecaca', type: 'pon', value: 2 },
-  { id: 'toma2', label: 'TOMA', sub: '+2', color: '#15803d', light: '#bbf7d0', type: 'toma', value: 2 },
-  { id: 'todos', label: 'TODOS', sub: '-1', color: '#d97706', light: '#fde047', type: 'todos', value: 1 },
-  { id: 'todo', label: 'TOMA', sub: 'TODO', color: '#eab308', light: '#fef9c3', type: 'todo', value: 0 },
+// Orden exacto de la espiral navideña (34 casillas, de afuera hacia el centro)
+const SPIRAL_SPACES = [
+  // Columna izquierda bajando
+  { id: 0, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
+  { id: 1, label: 'PON', sub: '2', type: 'pon', value: 2, color: '#b91c1c', light: '#fecaca' },
+  { id: 2, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
+  { id: 3, label: 'PON', sub: '4', type: 'pon', value: 4, color: '#991b1b', light: '#fca5a5' },
+  { id: 4, label: 'TIRA', sub: '🎲', type: 'reroll', value: 0, color: '#0284c7', light: '#bae6fd' },
+  { id: 5, label: 'PON', sub: '3', type: 'pon', value: 3, color: '#b91c1c', light: '#fecaca' },
+  // Fila inferior hacia la derecha
+  { id: 6, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
+  { id: 7, label: 'TOMA', sub: '2', type: 'toma', value: 2, color: '#16a34a', light: '#86efac' },
+  { id: 8, label: 'VUELVE', sub: '⭐', type: 'reroll', value: 0, color: '#eab308', light: '#fef08a' },
+  { id: 9, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
+  { id: 10, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
+  { id: 11, label: 'INICIO', sub: '↩', type: 'start', value: 0, color: '#7c3aed', light: '#ddd6fe' },
+  { id: 12, label: 'TOMA', sub: '2', type: 'toma', value: 2, color: '#16a34a', light: '#86efac' },
+  // Columna derecha subiendo
+  { id: 13, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
+  { id: 14, label: 'TIRA', sub: '🎲', type: 'reroll', value: 0, color: '#0284c7', light: '#bae6fd' },
+  { id: 15, label: 'CAMBIA', sub: '⇄', type: 'swap', value: 0, color: '#0d9488', light: '#99f6e4' },
+  { id: 16, label: 'PON', sub: '2', type: 'pon', value: 2, color: '#b91c1c', light: '#fecaca' },
+  { id: 17, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
+  { id: 18, label: 'PON', sub: '2', type: 'pon', value: 2, color: '#b91c1c', light: '#fecaca' },
+  // Fila superior hacia la izquierda
+  { id: 19, label: 'INICIO', sub: '↩', type: 'start', value: 0, color: '#7c3aed', light: '#ddd6fe' },
+  { id: 20, label: 'PON', sub: '2', type: 'pon', value: 2, color: '#b91c1c', light: '#fecaca' },
+  { id: 21, label: 'VUELVE', sub: '⭐', type: 'reroll', value: 0, color: '#eab308', light: '#fef08a' },
+  { id: 22, label: 'PIERDE', sub: '⊘', type: 'skip', value: 0, color: '#475569', light: '#cbd5e1' },
+  { id: 23, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
+  // Segunda vuelta interior
+  { id: 24, label: 'TIRA', sub: '🎲', type: 'reroll', value: 0, color: '#0284c7', light: '#bae6fd' },
+  { id: 25, label: 'PON', sub: '1', type: 'pon', value: 1, color: '#dc2626', light: '#fca5a5' },
+  { id: 26, label: 'CAMBIA', sub: '⇄', type: 'swap', value: 0, color: '#0d9488', light: '#99f6e4' },
+  { id: 27, label: 'INICIO', sub: '↩', type: 'start', value: 0, color: '#7c3aed', light: '#ddd6fe' },
+  { id: 28, label: 'TOMA', sub: '2', type: 'toma', value: 2, color: '#16a34a', light: '#86efac' },
+  { id: 29, label: 'TODOS', sub: 'PONEN', type: 'todos', value: 1, color: '#d97706', light: '#fde047' },
+  { id: 30, label: 'CAMBIA', sub: '⇄', type: 'swap', value: 0, color: '#0d9488', light: '#99f6e4' },
+  { id: 31, label: 'TOMA', sub: '1', type: 'toma', value: 1, color: '#15803d', light: '#bbf7d0' },
+  { id: 32, label: 'PIERDE', sub: '⊘', type: 'skip', value: 0, color: '#475569', light: '#cbd5e1' },
+  { id: 33, label: 'TOMA', sub: 'TODO', type: 'todo', value: 0, color: '#eab308', light: '#fef9c3' },
 ];
 
-const buildBoard = () => {
-  const board = [];
-  for (let i = 1; i <= TOTAL; i++) {
-    if (i === 1) {
-      board.push({ num: i, label: 'SALIDA', sub: '🎄', color: '#0284c7', light: '#bae6fd', type: 'start', value: 0 });
-    } else if (i === TOTAL) {
-      board.push({ num: i, label: 'META', sub: '🏆', color: '#eab308', light: '#fef08a', type: 'finish', value: 0 });
-    } else if (LADDERS[i]) {
-      board.push({ num: i, label: 'SUBE', sub: `→${LADDERS[i]}`, color: '#059669', light: '#6ee7b7', type: 'ladder', to: LADDERS[i] });
-    } else if (TRAPS[i]) {
-      board.push({ num: i, label: 'BAJA', sub: `→${TRAPS[i]}`, color: '#991b1b', light: '#fca5a5', type: 'trap', to: TRAPS[i] });
-    } else if (i % 11 === 0) {
-      board.push({ num: i, ...SPACE_TYPES[6] });
-    } else if (i % 7 === 0) {
-      board.push({ num: i, ...SPACE_TYPES[5] });
-    } else if (i % 5 === 0) {
-      board.push({ num: i, ...SPACE_TYPES[4] });
-    } else if (i % 3 === 0) {
-      board.push({ num: i, ...SPACE_TYPES[1] });
-    } else if (i % 2 === 0) {
-      board.push({ num: i, ...SPACE_TYPES[2] });
-    } else {
-      board.push({ num: i, ...SPACE_TYPES[3] });
-    }
-  }
-  return board;
-};
-
-const BOARD = buildBoard();
+const TOTAL = SPIRAL_SPACES.length;
 
 const PLAYER_THEMES = [
   { name: 'Santa', icon: '🎅', color: '#ef4444' },
@@ -71,16 +54,24 @@ const PLAYER_THEMES = [
 
 const COIN_PRESETS = [20, 30, 50, 100];
 
-const getCellGridPos = (num) => {
-  const idx = num - 1;
-  const rowFromBottom = Math.floor(idx / COLS);
-  const colInRow = idx % COLS;
-  const col = rowFromBottom % 2 === 0 ? colInRow : COLS - 1 - colInRow;
-  const row = ROWS - 1 - rowFromBottom;
-  return { row, col };
+// Coordenadas en espiral cuadrada/redondeada fiel a tu imagen
+const getSpiralCoord = (idx, vw, vh) => {
+  const cx = vw / 2;
+  const cy = vh / 2;
+  const maxR = Math.min(vw, vh) * 0.43;
+  const minR = Math.min(vw, vh) * 0.14;
+  const turns = 2.15;
+  const t = idx / (TOTAL - 1);
+  // Empieza arriba-izquierda bajando en sentido antihorario como en tu foto
+  const angle = Math.PI * 1.15 - t * turns * Math.PI * 2;
+  const r = maxR - (maxR - minR) * t;
+  return {
+    x: cx + Math.cos(angle) * r,
+    y: cy + Math.sin(angle) * r * (vh > vw ? 1.12 : 0.92),
+  };
 };
 
-export default function PirinolaGame({
+export default function PirinolaEspiralGame({
   difficulty = 'normal',
   onSaveProgress,
   onBack,
@@ -94,11 +85,10 @@ export default function PirinolaGame({
   const [pot, setPot] = useState(0);
   const [turn, setTurn] = useState(0);
   const [rounds, setRounds] = useState(0);
-  // phase: 'ready' | 'spinning' | 'awaiting_tap' | 'moving'
   const [phase, setPhase] = useState('ready');
   const [lastRoll, setLastRoll] = useState(null);
   const [targetPos, setTargetPos] = useState(null);
-  const [statusMsg, setStatusMsg] = useState('¡Gira el dado para comenzar!');
+  const [statusMsg, setStatusMsg] = useState('¡Tira el dado para avanzar por la espiral!');
   const [winner, setWinner] = useState(null);
 
   const canvasRef = useRef(null);
@@ -108,19 +98,11 @@ export default function PirinolaGame({
     phase: 'ready',
     targetPos: null,
     frame: 0,
-    spinAngle: 0,
     spinSpeed: 0,
     pendingRoll: 1,
-    // Animación de salto paso a paso
-    moveQueue: [], // [{ from, to, isSlide }]
-    activeMove: null, // { playerIdx, from, to, t, isSlide }
-    particles: [], // [{ x, y, vx, vy, text, color, life }]
-    snow: Array.from({ length: 24 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      r: 1.5 + Math.random() * 2,
-      s: 0.001 + Math.random() * 0.002,
-    })),
+    moveQueue: [],
+    activeMove: null,
+    particles: [],
   });
 
   useEffect(() => {
@@ -137,7 +119,8 @@ export default function PirinolaGame({
       icon: PLAYER_THEMES[i].icon,
       color: PLAYER_THEMES[i].color,
       coins: coins - 1,
-      pos: 1,
+      pos: 0,
+      skipNext: false,
       out: false,
     }));
     setPlayerCount(count);
@@ -153,23 +136,15 @@ export default function PirinolaGame({
     stateRef.current.moveQueue = [];
     stateRef.current.activeMove = null;
     stateRef.current.particles = [];
-    setStatusMsg(`Turno de ${PLAYER_THEMES[0].icon} ${PLAYER_THEMES[0].name} • ¡Gira el dado!`);
+    setStatusMsg(`Turno de ${PLAYER_THEMES[0].icon} ${PLAYER_THEMES[0].name} • ¡Tira el dado!`);
     setMode('playing');
   };
 
-  const spawnFloatingText = (cellNum, text, color = '#fde047') => {
+  const spawnText = (posIdx, text, color = '#fde047') => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const vw = canvas.clientWidth;
-    const vh = canvas.clientHeight;
-    const padX = 8;
-    const padY = 6;
-    const cellW = (vw - padX * 2) / COLS;
-    const cellH = (vh - padY * 2) / ROWS;
-    const { row, col } = getCellGridPos(cellNum);
-    const x = padX + col * cellW + cellW / 2;
-    const y = padY + row * cellH + cellH / 2;
-    stateRef.current.particles.push({ x, y, vx: 0, vy: -0.9, text, color, life: 55 });
+    const c = getSpiralCoord(posIdx, canvas.clientWidth, canvas.clientHeight);
+    stateRef.current.particles.push({ x: c.x, y: c.y, vy: -0.9, text, color, life: 55 });
   };
 
   const finalizeLanding = useCallback(
@@ -178,22 +153,20 @@ export default function PirinolaGame({
       let nextPot = pot;
       const cur = nextPlayers[turn];
       cur.pos = finalPos;
-
-      const sp = BOARD[cur.pos - 1];
-      let note = `${cur.icon} cayó en ${cur.pos}`;
+      const sp = SPIRAL_SPACES[cur.pos];
+      let note = `${cur.icon} cayó en ${sp.label} ${sp.sub}`;
+      let extraTurn = false;
 
       if (sp.type === 'pon') {
         const pay = Math.min(cur.coins, sp.value);
         cur.coins -= pay;
         nextPot += pay;
-        note += ` (Pon ${pay})`;
-        spawnFloatingText(cur.pos, `-${pay} 🪙`, '#fca5a5');
+        spawnText(cur.pos, `-${pay} 🪙`, '#fca5a5');
       } else if (sp.type === 'toma') {
         const take = Math.min(nextPot, sp.value);
         cur.coins += take;
         nextPot -= take;
-        note += ` (Toma ${take})`;
-        spawnFloatingText(cur.pos, `+${take} 🪙`, '#86efac');
+        spawnText(cur.pos, `+${take} 🪙`, '#86efac');
       } else if (sp.type === 'todos') {
         nextPlayers.forEach((p) => {
           if (!p.out && p.coins > 0) {
@@ -201,8 +174,7 @@ export default function PirinolaGame({
             nextPot += 1;
           }
         });
-        note += ' (¡Todos ponen 1!)';
-        spawnFloatingText(cur.pos, 'TODOS -1', '#fde047');
+        spawnText(cur.pos, 'TODOS -1', '#fde047');
       } else if (sp.type === 'todo') {
         cur.coins += nextPot;
         nextPot = 0;
@@ -212,12 +184,29 @@ export default function PirinolaGame({
             nextPot += 1;
           }
         });
-        note += ' (¡TOMA TODO!)';
-        spawnFloatingText(cur.pos, '¡TOMA TODO!', '#fef08a');
-      } else if (sp.type === 'finish') {
-        cur.coins += nextPot;
-        nextPot = 0;
-        spawnFloatingText(cur.pos, '🏆 ¡META!', '#fef08a');
+        spawnText(cur.pos, '¡TOMA TODO!', '#fef08a');
+      } else if (sp.type === 'start') {
+        cur.pos = 0;
+        note = `${cur.icon} ¡Regresa al inicio!`;
+        spawnText(0, '↩ INICIO', '#ddd6fe');
+      } else if (sp.type === 'reroll') {
+        extraTurn = true;
+        note = `${cur.icon} ¡Vuelve a tirar!`;
+        spawnText(cur.pos, '⭐ EXTRA', '#fef08a');
+      } else if (sp.type === 'skip') {
+        cur.skipNext = true;
+        note = `${cur.icon} pierde el siguiente turno`;
+        spawnText(cur.pos, '⊘ PIERDE', '#cbd5e1');
+      } else if (sp.type === 'swap') {
+        const others = nextPlayers.filter((p) => !p.out && p.id !== cur.id);
+        if (others.length > 0) {
+          const other = others[Math.floor(Math.random() * others.length)];
+          const temp = cur.pos;
+          cur.pos = other.pos;
+          other.pos = temp;
+          note = `${cur.icon} cambió de lugar con ${other.icon}`;
+          spawnText(cur.pos, '⇄ CAMBIO', '#99f6e4');
+        }
       }
 
       nextPlayers.forEach((p) => {
@@ -230,23 +219,22 @@ export default function PirinolaGame({
       setTargetPos(null);
 
       const alive = nextPlayers.filter((p) => !p.out);
-      if (sp.type === 'finish' || alive.length <= 1) {
-        const champ = sp.type === 'finish' ? cur : (alive[0] || cur);
+      if (alive.length <= 1 || cur.pos === TOTAL - 1) {
+        const champ = cur.pos === TOTAL - 1 ? cur : (alive[0] || cur);
         setWinner(champ);
         setMode('won');
         setPhase('ready');
-        onSaveProgress?.({
-          score: champ.coins * 15,
-          passedLevel: 1,
-          starsEarned: 3,
-        });
+        onSaveProgress?.({ score: champ.coins * 15, passedLevel: 1, starsEarned: 3 });
         return;
       }
 
-      let nextTurn = (turn + 1) % nextPlayers.length;
-      while (nextPlayers[nextTurn].out) {
+      let nextTurn = extraTurn && !cur.out ? turn : (turn + 1) % nextPlayers.length;
+      while (nextPlayers[nextTurn].out || nextPlayers[nextTurn].skipNext) {
+        if (nextPlayers[nextTurn].skipNext) nextPlayers[nextTurn].skipNext = false;
         nextTurn = (nextTurn + 1) % nextPlayers.length;
       }
+
+      setPlayers(nextPlayers);
       setTurn(nextTurn);
       setPhase('ready');
       setStatusMsg(`${note} • Turno de ${nextPlayers[nextTurn].icon} ${nextPlayers[nextTurn].name}`);
@@ -254,53 +242,31 @@ export default function PirinolaGame({
     [pot, turn, onSaveProgress]
   );
 
-  // Al tocar la casilla iluminada, encolar saltos paso a paso + escalera/trampa
-  const startStepAnimation = useCallback(
-    (destPos) => {
-      const s = stateRef.current;
-      const cur = s.players[s.turn];
-      if (!cur) return;
-
-      const queue = [];
-      for (let step = cur.pos + 1; step <= destPos; step++) {
-        queue.push({ from: step - 1, to: step, isSlide: false });
-      }
-
-      const landSp = BOARD[destPos - 1];
-      if (landSp.type === 'ladder') {
-        queue.push({ from: destPos, to: landSp.to, isSlide: true, label: '🪜 ¡SUBES!' });
-      } else if (landSp.type === 'trap') {
-        queue.push({ from: destPos, to: landSp.to, isSlide: true, label: '❄️ ¡TRAMPA!' });
-      }
-
-      s.moveQueue = queue;
-      s.activeMove = null;
-      setPhase('moving');
-      setTargetPos(null);
-      setStatusMsg(`${cur.icon} saltando hasta la casilla ${destPos}...`);
-    },
-    []
-  );
+  const startStepAnimation = useCallback((destPos) => {
+    const s = stateRef.current;
+    const cur = s.players[s.turn];
+    if (!cur) return;
+    const queue = [];
+    for (let step = cur.pos + 1; step <= destPos; step++) {
+      queue.push({ from: step - 1, to: step });
+    }
+    s.moveQueue = queue;
+    s.activeMove = null;
+    setPhase('moving');
+    setTargetPos(null);
+    setStatusMsg(`${cur.icon} saltando por la espiral...`);
+  }, []);
 
   const handleCanvasTap = (e) => {
-    if (mode !== 'playing' || phase !== 'awaiting_tap' || !targetPos || !canvasRef.current) return;
+    if (mode !== 'playing' || phase !== 'awaiting_tap' || targetPos === null || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
     const tx = e.clientX - rect.left;
     const ty = e.clientY - rect.top;
-    const padX = 8;
-    const padY = 6;
-    const cellW = (rect.width - padX * 2) / COLS;
-    const cellH = (rect.height - padY * 2) / ROWS;
-
-    const { row, col } = getCellGridPos(targetPos);
-    const x = padX + col * cellW;
-    const y = padY + row * cellH;
-
-    // Área táctil generosa alrededor de la casilla iluminada
-    if (tx >= x - 8 && tx <= x + cellW + 8 && ty >= y - 8 && ty <= y + cellH + 8) {
+    const c = getSpiralCoord(targetPos, rect.width, rect.height);
+    if (Math.hypot(tx - c.x, ty - c.y) <= 36) {
       startStepAnimation(targetPos);
     } else {
-      setStatusMsg(`¡Toca la casilla ${targetPos} (la que brilla en amarillo)!`);
+      setStatusMsg('¡Toca la casilla amarilla que brilla!');
     }
   };
 
@@ -327,131 +293,77 @@ export default function PirinolaGame({
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Fondo navideño
-      const bg = ctx.createLinearGradient(0, 0, 0, vh);
-      bg.addColorStop(0, '#0f172a');
-      bg.addColorStop(0.5, '#14532d');
-      bg.addColorStop(1, '#052e16');
+      // Fondo crema/cálido navideño
+      const bg = ctx.createRadialGradient(vw / 2, vh / 2, 16, vw / 2, vh / 2, Math.max(vw, vh) * 0.72);
+      bg.addColorStop(0, '#fffbeb');
+      bg.addColorStop(0.55, '#fde68a');
+      bg.addColorStop(1, '#78350f');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, vw, vh);
 
-      // Nieve
-      ctx.fillStyle = 'rgba(255,255,255,0.4)';
-      s.snow.forEach((f) => {
-        f.y += f.s;
-        if (f.y > 1) {
-          f.y = -0.02;
-          f.x = Math.random();
-        }
-        ctx.beginPath();
-        ctx.arc(f.x * vw, f.y * vh, f.r, 0, Math.PI * 2);
-        ctx.fill();
+      // Camino de la espiral
+      ctx.strokeStyle = 'rgba(185, 28, 28, 0.35)';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      SPIRAL_SPACES.forEach((_, idx) => {
+        const c = getSpiralCoord(idx, vw, vh);
+        if (idx === 0) ctx.moveTo(c.x, c.y);
+        else ctx.lineTo(c.x, c.y);
       });
+      ctx.stroke();
 
-      const padX = 8;
-      const padY = 6;
-      const cellW = (vw - padX * 2) / COLS;
-      const cellH = (vh - padY * 2) / ROWS;
+      // Arbolito navideño en el centro
+      const iconSize = Math.max(36, Math.floor(Math.min(vw, vh) * 0.12));
+      ctx.font = `${iconSize}px serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🎄', vw / 2, vh / 2 + 4);
 
-      const getCenter = (num) => {
-        const { row, col } = getCellGridPos(num);
-        return {
-          x: padX + col * cellW + cellW / 2,
-          y: padY + row * cellH + cellH / 2,
-        };
-      };
+      // Casillas de la espiral
+      const tileR = Math.max(19, Math.min(vw, vh) * 0.056);
+      SPIRAL_SPACES.forEach((sp, idx) => {
+        const c = getSpiralCoord(idx, vw, vh);
+        const isTarget = s.phase === 'awaiting_tap' && s.targetPos === idx;
 
-      // Dibujar las 60 casillas
-      BOARD.forEach((sp) => {
-        const { row, col } = getCellGridPos(sp.num);
-        const x = padX + col * cellW + 2;
-        const y = padY + row * cellH + 2;
-        const w = cellW - 4;
-        const h = cellH - 4;
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath();
+        ctx.arc(c.x + 2, c.y + 3, tileR, 0, Math.PI * 2);
+        ctx.fill();
 
-        const isTarget = s.phase === 'awaiting_tap' && s.targetPos === sp.num;
-
-        const g = ctx.createLinearGradient(x, y, x, y + h);
+        const g = ctx.createRadialGradient(c.x - 4, c.y - 4, 2, c.x, c.y, tileR);
         g.addColorStop(0, isTarget ? '#fef08a' : sp.light);
-        g.addColorStop(0.4, isTarget ? '#eab308' : sp.color);
-        g.addColorStop(1, isTarget ? '#854d0e' : '#0f172a');
+        g.addColorStop(0.65, isTarget ? '#eab308' : sp.color);
+        g.addColorStop(1, '#0f172a');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.roundRect(x, y, w, h, 6);
+        ctx.arc(c.x, c.y, tileR, 0, Math.PI * 2);
         ctx.fill();
 
-        if (isTarget) {
-          const pulse = 2.5 + Math.sin(s.frame * 0.18) * 1.5;
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = pulse;
-          ctx.stroke();
-        } else {
-          ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-          ctx.lineWidth = 1;
-          ctx.stroke();
-        }
-
-        ctx.fillStyle = isTarget ? '#0f172a' : 'rgba(255,255,255,0.9)';
-        ctx.font = 'bold 8px sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillText(String(sp.num), x + 3, y + 2);
+        ctx.strokeStyle = isTarget ? '#ffffff' : 'rgba(255,255,255,0.75)';
+        ctx.lineWidth = isTarget ? 2.5 + Math.sin(s.frame * 0.2) * 1.5 : 1.2;
+        ctx.stroke();
 
         ctx.fillStyle = isTarget ? '#0f172a' : '#ffffff';
-        ctx.font = 'bold 8.5px sans-serif';
+        ctx.font = `bold ${Math.max(6.5, Math.floor(tileR * 0.34))}px sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(isTarget ? 'TOCA' : sp.label, x + w / 2, y + h * 0.5);
-        ctx.font = 'bold 9.5px sans-serif';
-        ctx.fillText(isTarget ? 'AQUÍ' : sp.sub, x + w / 2, y + h * 0.78);
+        ctx.fillText(isTarget ? 'TOCA' : sp.label, c.x, c.y - tileR * 0.22);
+        ctx.fillText(isTarget ? 'AQUÍ' : sp.sub, c.x, c.y + tileR * 0.22);
       });
 
-      // Escaleras
-      Object.entries(LADDERS).forEach(([fromStr, to]) => {
-        const p1 = getCenter(Number(fromStr));
-        const p2 = getCenter(to);
-        ctx.save();
-        ctx.strokeStyle = 'rgba(110, 231, 183, 0.85)';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([5, 4]);
-        ctx.beginPath();
-        ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
-        ctx.stroke();
-        ctx.restore();
-      });
-
-      // Trampas
-      Object.entries(TRAPS).forEach(([fromStr, to]) => {
-        const p1 = getCenter(Number(fromStr));
-        const p2 = getCenter(to);
-        ctx.save();
-        ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
-        ctx.lineWidth = 3;
-        ctx.setLineDash([3, 4]);
-        ctx.beginPath();
-        ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
-        ctx.stroke();
-        ctx.restore();
-      });
-
-      // Actualizar animación de salto / deslizamiento
+      // Animación de saltos
       if (s.phase === 'moving') {
         if (!s.activeMove && s.moveQueue.length > 0) {
           const next = s.moveQueue.shift();
           s.activeMove = { playerIdx: s.turn, ...next, t: 0 };
-          if (next.label) spawnFloatingText(next.from, next.label, next.to > next.from ? '#6ee7b7' : '#fca5a5');
         }
         if (s.activeMove) {
-          const stepSpeed = s.activeMove.isSlide ? 0.032 : 0.075;
-          s.activeMove.t += stepSpeed;
+          s.activeMove.t += 0.085;
           if (s.activeMove.t >= 1) {
             const reached = s.activeMove.to;
-            const curPlayers = s.players.map((p, idx) =>
+            s.players = s.players.map((p, idx) =>
               idx === s.activeMove.playerIdx ? { ...p, pos: reached } : p
             );
-            s.players = curPlayers;
             s.activeMove = null;
             if (s.moveQueue.length === 0) {
               setTimeout(() => finalizeLanding(reached), 40);
@@ -460,42 +372,29 @@ export default function PirinolaGame({
         }
       }
 
-      // Dibujar fichas con balanceo y salto parabólico
+      // Fichas
       s.players.forEach((p, idx) => {
         if (p.out) return;
         let x, y;
-        let scale = 1;
-
         if (s.activeMove && s.activeMove.playerIdx === idx) {
-          const a = getCenter(s.activeMove.from);
-          const b = getCenter(s.activeMove.to);
+          const a = getSpiralCoord(s.activeMove.from, vw, vh);
+          const b = getSpiralCoord(s.activeMove.to, vw, vh);
           const t = s.activeMove.t;
           x = a.x + (b.x - a.x) * t;
-          const jumpArc = s.activeMove.isSlide ? 0 : Math.sin(t * Math.PI) * 18;
-          y = a.y + (b.y - a.y) * t - jumpArc;
-          scale = s.activeMove.isSlide ? 1.15 : 1 + Math.sin(t * Math.PI) * 0.25;
+          y = a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 16;
         } else {
-          const c = getCenter(p.pos);
-          const sameCell = s.players.filter((o) => !o.out && o.pos === p.pos);
-          const k = sameCell.findIndex((o) => o.id === p.id);
-          const ox = sameCell.length === 1 ? 0 : (k % 2 === 0 ? -9 : 9);
-          const oy = sameCell.length <= 2 ? -4 : (k < 2 ? -9 : 5);
-          const bob = idx === s.turn && s.phase === 'ready' ? Math.sin(s.frame * 0.14) * 3 : Math.sin(s.frame * 0.06 + idx) * 1.2;
-          x = c.x + ox;
-          y = c.y + oy + bob;
+          const c = getSpiralCoord(p.pos, vw, vh);
+          const bob = idx === s.turn && s.phase === 'ready' ? Math.sin(s.frame * 0.14) * 3 : 0;
+          x = c.x + (idx % 2 === 0 ? -7 : 7);
+          y = c.y - 10 + bob;
         }
-
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.scale(scale, scale);
         ctx.font = '20px serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(p.icon, 0, 0);
-        ctx.restore();
+        ctx.fillText(p.icon, x, y);
       });
 
-      // Partículas de texto flotante
+      // Textos flotantes
       for (let i = s.particles.length - 1; i >= 0; i--) {
         const pt = s.particles[i];
         pt.y += pt.vy;
@@ -509,19 +408,17 @@ export default function PirinolaGame({
       }
       ctx.globalAlpha = 1;
 
-      // Giro del dado
       if (s.phase === 'spinning') {
-        s.spinAngle += s.spinSpeed;
         s.spinSpeed *= 0.93;
         if (s.spinSpeed < 0.05) {
           s.spinSpeed = 0;
           const roll = s.pendingRoll;
           const cur = s.players[s.turn];
-          const dest = Math.min(TOTAL, cur.pos + roll);
+          const dest = Math.min(TOTAL - 1, cur.pos + roll);
           setLastRoll(roll);
           setTargetPos(dest);
           setPhase('awaiting_tap');
-          setStatusMsg(`${cur.icon} sacó ${roll} → ¡Toca la casilla ${dest} en el tablero!`);
+          setStatusMsg(`${cur.icon} sacó ${roll} → ¡Toca la casilla amarilla!`);
         }
       }
 
@@ -537,7 +434,7 @@ export default function PirinolaGame({
     stateRef.current.pendingRoll = 1 + Math.floor(Math.random() * 6);
     stateRef.current.spinSpeed = 0.7;
     setPhase('spinning');
-    setStatusMsg('¡Girando el dado...!');
+    setStatusMsg('¡Tirando el dado...!');
   };
 
   if (mode === 'menu') {
@@ -545,58 +442,35 @@ export default function PirinolaGame({
       <div style={menuScreenStyle}>
         <div style={menuCardStyle}>
           <div style={{ fontSize: '48px', marginBottom: '6px' }}>🎄</div>
-          <h2 style={{ margin: 0, color: '#0f172a' }}>Pirinola Escalera 3D</h2>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Pirinola Espiral Navideña</h2>
           <p style={{ margin: '6px 0 14px', fontSize: '13px', color: '#64748b' }}>
-            60 casillas • Toca tu casilla destino • Saltos animados
+            Tablero clásico en espiral hacia el arbolito y ¡Toma Todo!
           </p>
 
           <div style={{ marginBottom: '12px' }}>
-            <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#334155', marginBottom: '6px' }}>
-              Jugadores:
-            </div>
+            <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#334155', marginBottom: '6px' }}>Jugadores:</div>
             <div style={{ display: 'flex', justifyContent: 'center', gap: '8px' }}>
               {[2, 3, 4].map((c) => (
-                <button
-                  key={c}
-                  onClick={() => setPlayerCount(c)}
-                  style={{
-                    padding: '10px 18px',
-                    borderRadius: '10px',
-                    border: playerCount === c ? '2px solid #dc2626' : '1px solid #cbd5e1',
-                    backgroundColor: playerCount === c ? '#fee2e2' : '#f8fafc',
-                    color: playerCount === c ? '#991b1b' : '#334155',
-                    fontWeight: 'bold',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {c} Jug.
-                </button>
+                <button key={c} onClick={() => setPlayerCount(c)} style={{
+                  padding: '10px 18px', borderRadius: '10px',
+                  border: playerCount === c ? '2px solid #dc2626' : '1px solid #cbd5e1',
+                  backgroundColor: playerCount === c ? '#fee2e2' : '#f8fafc',
+                  color: playerCount === c ? '#991b1b' : '#334155', fontWeight: 'bold', cursor: 'pointer',
+                }}>{c} Jug.</button>
               ))}
             </div>
           </div>
 
           <div style={{ marginBottom: '16px' }}>
-            <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#334155', marginBottom: '6px' }}>
-              Monedas iniciales:
-            </div>
+            <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#334155', marginBottom: '6px' }}>Monedas iniciales:</div>
             <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap' }}>
               {COIN_PRESETS.map((amount) => (
-                <button
-                  key={amount}
-                  onClick={() => setInitialCoins(amount)}
-                  style={{
-                    padding: '8px 14px',
-                    borderRadius: '10px',
-                    border: initialCoins === amount ? '2px solid #d97706' : '1px solid #cbd5e1',
-                    backgroundColor: initialCoins === amount ? '#fef3c7' : '#f8fafc',
-                    color: initialCoins === amount ? '#92400e' : '#334155',
-                    fontWeight: 'bold',
-                    fontSize: '13px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  🪙 {amount}
-                </button>
+                <button key={amount} onClick={() => setInitialCoins(amount)} style={{
+                  padding: '8px 14px', borderRadius: '10px',
+                  border: initialCoins === amount ? '2px solid #d97706' : '1px solid #cbd5e1',
+                  backgroundColor: initialCoins === amount ? '#fef3c7' : '#f8fafc',
+                  color: initialCoins === amount ? '#92400e' : '#334155', fontWeight: 'bold', fontSize: '13px', cursor: 'pointer',
+                }}>🪙 {amount}</button>
               ))}
             </div>
           </div>
@@ -620,81 +494,49 @@ export default function PirinolaGame({
         <span style={{ fontSize: '12px', color: '#bbf7d0' }}>Giros: {rounds}</span>
       </div>
 
-      <div style={{ display: 'flex', gap: '6px', padding: '4px 8px', justifyContent: 'center', backgroundColor: '#052e16' }}>
+      <div style={{ display: 'flex', gap: '6px', padding: '4px 8px', justifyContent: 'center', backgroundColor: '#451a03' }}>
         {players.map((p, idx) => (
-          <div
-            key={p.id}
-            style={{
-              flex: 1,
-              minWidth: '64px',
-              padding: '4px',
-              borderRadius: '8px',
-              border: turn === idx && mode === 'playing' ? '2px solid #fde047' : '1px solid rgba(255,255,255,0.2)',
-              backgroundColor: p.out ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.1)',
-              opacity: p.out ? 0.45 : 1,
-              fontSize: '10px',
-            }}
-          >
+          <div key={p.id} style={{
+            flex: 1, minWidth: '64px', padding: '4px', borderRadius: '8px',
+            border: turn === idx && mode === 'playing' ? '2px solid #fde047' : '1px solid rgba(255,255,255,0.2)',
+            backgroundColor: p.out ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.1)',
+            opacity: p.out ? 0.45 : 1, fontSize: '10px',
+          }}>
             <div>{p.icon} <strong>{p.name}</strong></div>
-            <div style={{ color: '#fde047', fontWeight: 'bold' }}>🪙 {p.coins} • C{p.pos}</div>
+            <div style={{ color: '#fde047', fontWeight: 'bold' }}>🪙 {p.coins}</div>
           </div>
         ))}
       </div>
 
-      <div style={{ padding: '4px 8px', fontSize: '11px', fontWeight: 'bold', color: phase === 'awaiting_tap' ? '#fef08a' : '#bbf7d0', backgroundColor: '#052e16' }}>
+      <div style={{ padding: '4px 8px', fontSize: '11px', fontWeight: 'bold', color: phase === 'awaiting_tap' ? '#fef08a' : '#fef3c7', backgroundColor: '#451a03' }}>
         {statusMsg}
       </div>
 
       <div style={{ position: 'relative', flex: 1, width: '100%', overflow: 'hidden' }}>
-        <canvas
-          ref={canvasRef}
-          onPointerDown={handleCanvasTap}
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'manipulation', cursor: phase === 'awaiting_tap' ? 'pointer' : 'default' }}
-        />
+        <canvas ref={canvasRef} onPointerDown={handleCanvasTap} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'manipulation' }} />
       </div>
 
       {mode === 'playing' && (
-        <div style={{ padding: '8px 12px 14px', backgroundColor: '#052e16', display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ padding: '8px 12px 14px', backgroundColor: '#451a03', display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div style={{
-            width: '52px',
-            height: '52px',
-            borderRadius: '12px',
-            background: 'linear-gradient(135deg, #fca5a5, #dc2626)',
-            border: '2px solid #fde047',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '24px',
-            fontWeight: 'bold',
-            color: '#fff',
-            flexShrink: 0,
+            width: '52px', height: '52px', borderRadius: '12px',
+            background: 'linear-gradient(135deg, #fca5a5, #dc2626)', border: '2px solid #fde047',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '24px', fontWeight: 'bold', color: '#fff', flexShrink: 0,
           }}>
             {phase === 'spinning' ? '🎲' : (lastRoll || '?')}
           </div>
-          <button
-            onClick={handleSpin}
-            disabled={phase !== 'ready'}
-            style={{
-              ...primaryBtn,
-              flex: 1,
-              backgroundColor: phase === 'ready' ? '#eab308' : '#334155',
-              color: phase === 'ready' ? '#0f172a' : '#cbd5e1',
-              fontSize: '14px',
-            }}
-          >
-            {phase === 'spinning'
-              ? 'Girando dado...'
-              : phase === 'awaiting_tap'
-              ? `👆 Toca la casilla ${targetPos}`
-              : phase === 'moving'
-              ? 'Moviendo ficha...'
-              : `🎲 Girar (${players[turn]?.icon} ${players[turn]?.name})`}
+          <button onClick={handleSpin} disabled={phase !== 'ready'} style={{
+            ...primaryBtn, flex: 1,
+            backgroundColor: phase === 'ready' ? '#eab308' : '#334155',
+            color: phase === 'ready' ? '#0f172a' : '#cbd5e1', fontSize: '14px',
+          }}>
+            {phase === 'spinning' ? 'Tirando dado...' : phase === 'awaiting_tap' ? '👆 Toca la casilla amarilla' : phase === 'moving' ? 'Avanzando...' : `🎲 Tirar (${players[turn]?.icon} ${players[turn]?.name})`}
           </button>
         </div>
       )}
 
       {mode === 'won' && winner && (
-        <div style={{ padding: '12px', backgroundColor: '#052e16' }}>
+        <div style={{ padding: '12px', backgroundColor: '#451a03' }}>
           <p style={{ fontWeight: 'bold', fontSize: '16px', color: '#fef08a', margin: '0 0 8px' }}>
             🎉 ¡Gana {winner.icon} {winner.name} con {winner.coins} monedas!
           </p>
@@ -707,10 +549,10 @@ export default function PirinolaGame({
   );
 }
 
-const menuScreenStyle = { flex: 1, minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'linear-gradient(180deg, #7f1d1d 0%, #052e16 100%)' };
+const menuScreenStyle = { flex: 1, minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', background: 'linear-gradient(180deg, #7f1d1d 0%, #451a03 100%)' };
 const menuCardStyle = { width: '100%', maxWidth: '380px', backgroundColor: '#ffffff', borderRadius: '20px', padding: '24px', textAlign: 'center', boxShadow: '0 14px 36px rgba(0,0,0,0.4)' };
-const playScreenStyle = { flex: 1, width: '100%', height: '100dvh', display: 'flex', flexDirection: 'column', backgroundColor: '#052e16', color: '#f8fafc', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center', overflow: 'hidden' };
-const hudStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '14px', fontWeight: 'bold', padding: '6px 10px', backgroundColor: '#052e16' };
+const playScreenStyle = { flex: 1, width: '100%', height: '100dvh', display: 'flex', flexDirection: 'column', backgroundColor: '#451a03', color: '#f8fafc', userSelect: 'none', boxSizing: 'border-box', textAlign: 'center', overflow: 'hidden' };
+const hudStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '14px', fontWeight: 'bold', padding: '6px 10px', backgroundColor: '#451a03' };
 const primaryBtn = { padding: '14px', borderRadius: '12px', border: 'none', color: '#ffffff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' };
 const backBtn = { padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#475569', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' };
-const exitBtn = { border: '1px solid #166534', backgroundColor: '#14532d', color: '#f8fafc', borderRadius: '8px', padding: '6px 12px', fontWeight: 'bold', cursor: 'pointer' };
+const exitBtn = { border: '1px solid #78350f', backgroundColor: '#78350f', color: '#f8fafc', borderRadius: '8px', padding: '6px 12px', fontWeight: 'bold', cursor: 'pointer' };
