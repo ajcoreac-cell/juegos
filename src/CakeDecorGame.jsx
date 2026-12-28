@@ -1,9 +1,9 @@
-import { useState, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 
 const BASES = [
-  { id: 'vanilla', label: 'Vainilla', top: '#fef3c7', mid: '#fde68a', dark: '#d97706' },
-  { id: 'choco', label: 'Chocolate', top: '#b45309', mid: '#78350f', dark: '#451a03' },
-  { id: 'straw', label: 'Fresa', top: '#fbcfe8', mid: '#f472b6', dark: '#be185d' },
+  { id: 'vanilla', label: 'Vainilla', top: '#fef3c7', side: '#f59e0b', dark: '#92400e' },
+  { id: 'choco', label: 'Chocolate', top: '#b45309', side: '#78350f', dark: '#451a03' },
+  { id: 'straw', label: 'Fresa', top: '#fbcfe8', side: '#f472b6', dark: '#9d174d' },
 ];
 
 const FROSTINGS = [
@@ -14,10 +14,10 @@ const FROSTINGS = [
 ];
 
 const TOPPINGS = [
-  { id: 'straw', label: '🍓 Fresas' },
-  { id: 'cherry', label: '🍒 Cerezas' },
-  { id: 'stars', label: '⭐ Estrellas' },
-  { id: 'candles', label: '🕯️ Velas' },
+  { id: 'straw', label: '🍓', name: 'Fresas' },
+  { id: 'cherry', label: '🍒', name: 'Cerezas' },
+  { id: 'stars', label: '⭐', name: 'Estrellas' },
+  { id: 'candles', label: '🕯️', name: 'Velas' },
 ];
 
 const getOrder = (level) => ({
@@ -38,9 +38,18 @@ export default function CakeDecorGame({
   const [base, setBase] = useState(BASES[0]);
   const [frost, setFrost] = useState(FROSTINGS[0]);
   const [top, setTop] = useState(TOPPINGS[0]);
+  const [placedTops, setPlacedTops] = useState([]);
   const [msg, setMsg] = useState('');
 
+  const canvasRef = useRef(null);
+  const stateRef = useRef({ base, frost, placedTops, frame: 0 });
   const order = getOrder(level);
+
+  useEffect(() => {
+    stateRef.current.base = base;
+    stateRef.current.frost = frost;
+    stateRef.current.placedTops = placedTops;
+  }, [base, frost, placedTops]);
 
   const startGame = (selectedLvl = level) => {
     const safeLevel = Math.min(selectedLvl, maxUnlocked, 100);
@@ -48,28 +57,137 @@ export default function CakeDecorGame({
     setBase(BASES[(safeLevel + 1) % BASES.length]);
     setFrost(FROSTINGS[(safeLevel + 1) % FROSTINGS.length]);
     setTop(TOPPINGS[(safeLevel + 1) % TOPPINGS.length]);
+    setPlacedTops([]);
     setMsg('');
     setMode('playing');
+  };
+
+  useEffect(() => {
+    if (mode !== 'playing' && mode !== 'won') return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let animId;
+
+    const drawCylinder = (cx, cy, rx, ry, h, bStyle, fColor) => {
+      // Sombra lateral
+      const sideG = ctx.createLinearGradient(cx - rx, cy, cx + rx, cy);
+      sideG.addColorStop(0, bStyle.dark);
+      sideG.addColorStop(0.28, bStyle.top);
+      sideG.addColorStop(0.68, bStyle.side);
+      sideG.addColorStop(1, bStyle.dark);
+
+      ctx.fillStyle = sideG;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + h, rx, ry, 0, 0, Math.PI);
+      ctx.lineTo(cx - rx, cy);
+      ctx.lineTo(cx + rx, cy);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tapa superior de betún
+      ctx.fillStyle = fColor;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Gotas de betún (drip cake 3D)
+      for (let i = -3; i <= 3; i++) {
+        const dx = cx + (i * rx) / 3.8;
+        const dripH = 12 + Math.abs(Math.sin(i * 1.9)) * 18;
+        ctx.fillStyle = fColor;
+        ctx.beginPath();
+        ctx.roundRect(dx - 8, cy + ry * 0.45, 16, dripH, 8);
+        ctx.fill();
+      }
+    };
+
+    const loop = () => {
+      const s = stateRef.current;
+      s.frame++;
+      const dpr = window.devicePixelRatio || 1;
+      const vw = canvas.clientWidth;
+      const vh = canvas.clientHeight;
+      if (vw === 0 || vh === 0) {
+        animId = requestAnimationFrame(loop);
+        return;
+      }
+      if (canvas.width !== Math.floor(vw * dpr) || canvas.height !== Math.floor(vh * dpr)) {
+        canvas.width = Math.floor(vw * dpr);
+        canvas.height = Math.floor(vh * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const bg = ctx.createRadialGradient(vw / 2, vh * 0.35, 10, vw / 2, vh * 0.5, vh * 0.8);
+      bg.addColorStop(0, '#fff1f2');
+      bg.addColorStop(0.55, '#fda4af');
+      bg.addColorStop(1, '#881337');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, vw, vh);
+
+      const cx = vw / 2;
+      const baseY = vh * 0.66;
+
+      // Sombra y plato 3D
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY + 42, 132, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const plateG = ctx.createLinearGradient(cx - 125, baseY + 10, cx + 125, baseY + 45);
+      plateG.addColorStop(0, '#e2e8f0');
+      plateG.addColorStop(0.5, '#ffffff');
+      plateG.addColorStop(1, '#cbd5e1');
+      ctx.fillStyle = plateG;
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY + 26, 126, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Piso inferior y piso superior 3D
+      drawCylinder(cx, baseY - 40, 96, 26, 66, s.base, s.frost.color);
+      drawCylinder(cx, baseY - 102, 68, 20, 56, s.base, s.frost.color);
+
+      // Toppings colocados con el dedo
+      ctx.font = '28px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      s.placedTops.forEach((pt) => {
+        ctx.fillText(pt.emoji, pt.rx * vw, pt.ry * vh);
+      });
+
+      animId = requestAnimationFrame(loop);
+    };
+
+    animId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(animId);
+  }, [mode]);
+
+  const handleCakeTap = (e) => {
+    if (mode !== 'playing' || !canvasRef.current) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const rx = (e.clientX - rect.left) / rect.width;
+    const ry = (e.clientY - rect.top) / rect.height;
+    setPlacedTops((prev) => [...prev.slice(-11), { rx, ry, emoji: top.label, id: top.id }]);
   };
 
   const serveCake = useCallback(() => {
     let ok = 0;
     if (base.id === order.base.id) ok++;
     if (frost.id === order.frost.id) ok++;
-    if (top.id === order.top.id) ok++;
+    const hasTop = placedTops.some((p) => p.id === order.top.id);
+    if (hasTop) ok++;
 
     const req = difficulty === 'easy' ? 2 : 3;
     if (ok >= req) {
       setMode('won');
       onSaveProgress?.({
-        score: ok * 60 + level * 20,
+        score: ok * 65 + placedTops.length * 5 + level * 20,
         passedLevel: level,
         starsEarned: Math.min(3, ok),
       });
     } else {
-      setMsg(`¡Acertaste ${ok}/3! Revisa el pedido de arriba.`);
+      setMsg(`¡Acertaste ${ok}/3! Toca el pastel para poner ${order.top.name}.`);
     }
-  }, [base, frost, top, order, difficulty, level, onSaveProgress]);
+  }, [base, frost, placedTops, order, difficulty, level, onSaveProgress]);
 
   if (mode === 'menu') {
     const canGoNext = level < maxUnlocked;
@@ -77,7 +195,7 @@ export default function CakeDecorGame({
       <div style={menuScreenStyle}>
         <div style={menuCardStyle}>
           <div style={{ fontSize: '48px', marginBottom: '6px' }}>🎂</div>
-          <h2 style={{ margin: 0, color: '#0f172a' }}>Salón de Pasteles</h2>
+          <h2 style={{ margin: 0, color: '#0f172a' }}>Salón de Pasteles PRO</h2>
           <p style={{ margin: '4px 0 8px', fontSize: '13px', color: '#64748b' }}>
             Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
           </p>
@@ -102,113 +220,50 @@ export default function CakeDecorGame({
     );
   }
 
-  const topEmoji = top.id === 'straw' ? '🍓' : top.id === 'cherry' ? '🍒' : top.id === 'stars' ? '⭐' : '🕯️';
-
   return (
     <div style={playScreenStyle}>
       <div style={hudStyle}>
         <button onClick={() => setMode('menu')} style={exitBtn}>← Salir</button>
-        <span style={{ color: '#fbcfe8' }}>Nv. {level} • Pastelería</span>
+        <span style={{ color: '#fbcfe8' }}>Nv. {level} • Pastelería 3D</span>
         <button onClick={serveCake} style={{ ...exitBtn, backgroundColor: '#16a34a', borderColor: '#4ade80' }}>🍽️ Servir</button>
       </div>
 
-      {/* Pedido */}
       <div style={{
-        margin: '6px 10px 0',
-        padding: '8px 12px',
-        borderRadius: '12px',
+        margin: '4px 8px',
+        padding: '6px 10px',
+        borderRadius: '10px',
         backgroundColor: 'rgba(255,255,255,0.1)',
         border: '1px solid rgba(251,207,232,0.5)',
-        fontSize: '12px',
+        fontSize: '11px',
         display: 'flex',
         justifyContent: 'center',
-        gap: '12px',
+        gap: '10px',
       }}>
         <span>Sabor: <strong>{order.base.label}</strong></span>
         <span>Betún: <strong>{order.frost.label}</strong></span>
-        <span>Top: <strong>{order.top.label}</strong></span>
+        <span>Top: <strong>{order.top.label} {order.top.name}</strong></span>
       </div>
 
-      {msg && <div style={{ marginTop: '6px', color: '#fde047', fontSize: '12px', fontWeight: 'bold' }}>{msg}</div>}
+      {msg && <div style={{ color: '#fde047', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>{msg}</div>}
 
-      {/* Pastel 3D en el plato */}
-      <div style={{
-        flex: 1,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'radial-gradient(circle at 50% 40%, #fff1f2 0%, #fecdd3 55%, #9f1239 100%)',
-        margin: '8px 10px',
-        borderRadius: '22px',
-        position: 'relative',
-      }}>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          {/* Toppings */}
-          <div style={{ display: 'flex', gap: '10px', fontSize: '28px', marginBottom: '-12px', zIndex: 4 }}>
-            <span>{topEmoji}</span>
-            <span>{topEmoji}</span>
-            <span>{topEmoji}</span>
-          </div>
-
-          {/* Piso superior 3D */}
-          <div style={{
-            width: '130px',
-            height: '58px',
-            borderRadius: '18px 18px 12px 12px',
-            background: `linear-gradient(125deg, ${base.top}, ${base.mid} 55%, ${base.dark})`,
-            boxShadow: '0 8px 16px rgba(0,0,0,0.28)',
-            position: 'relative',
-            overflow: 'hidden',
-            zIndex: 3,
-          }}>
-            <div style={{ height: '22px', backgroundColor: frost.color, borderRadius: '0 0 18px 18px', boxShadow: '0 2px 4px rgba(0,0,0,0.15)' }} />
-          </div>
-
-          {/* Piso inferior 3D */}
-          <div style={{
-            width: '185px',
-            height: '72px',
-            marginTop: '-6px',
-            borderRadius: '20px 20px 14px 14px',
-            background: `linear-gradient(125deg, ${base.top}, ${base.mid} 55%, ${base.dark})`,
-            boxShadow: '0 10px 22px rgba(0,0,0,0.34)',
-            position: 'relative',
-            overflow: 'hidden',
-            zIndex: 2,
-          }}>
-            <div style={{ height: '24px', backgroundColor: frost.color, borderRadius: '0 0 22px 22px', boxShadow: '0 2px 4px rgba(0,0,0,0.15)' }} />
-          </div>
-
-          {/* Plato */}
-          <div style={{
-            width: '230px',
-            height: '22px',
-            marginTop: '-4px',
-            borderRadius: '50%',
-            background: 'linear-gradient(180deg, #ffffff, #cbd5e1)',
-            boxShadow: '0 8px 18px rgba(0,0,0,0.35)',
-            zIndex: 1,
-          }} />
-        </div>
+      <div style={{ position: 'relative', flex: 1, width: '100%', overflow: 'hidden' }}>
+        <canvas
+          ref={canvasRef}
+          onPointerDown={handleCakeTap}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'manipulation' }}
+        />
       </div>
 
-      {/* Controles de ingredientes */}
       {mode === 'playing' && (
-        <div style={{ padding: '6px 10px 12px', display: 'flex', flexDirection: 'column', gap: '6px', backgroundColor: '#0f172a' }}>
+        <div style={{ padding: '6px 8px 12px', display: 'flex', flexDirection: 'column', gap: '6px', backgroundColor: '#0f172a' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
-            {BASES.map((b) => (
-              <button key={b.id} onClick={() => setBase(b)} style={chipBtn(base.id === b.id, b.mid)}>{b.label}</button>
-            ))}
+            {BASES.map((b) => <button key={b.id} onClick={() => setBase(b)} style={chipBtn(base.id === b.id, b.side)}>{b.label}</button>)}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
-            {FROSTINGS.map((f) => (
-              <button key={f.id} onClick={() => setFrost(f)} style={{ ...chipBtn(frost.id === f.id, f.color), color: f.id === 'cream' ? '#0f172a' : '#fff', textShadow: 'none' }}>{f.label}</button>
-            ))}
+            {FROSTINGS.map((f) => <button key={f.id} onClick={() => setFrost(f)} style={{ ...chipBtn(frost.id === f.id, f.color), color: f.id === 'cream' ? '#0f172a' : '#fff', textShadow: 'none' }}>{f.label}</button>)}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
-            {TOPPINGS.map((t) => (
-              <button key={t.id} onClick={() => setTop(t)} style={chipBtn(top.id === t.id, '#db2777')}>{t.label}</button>
-            ))}
+            {TOPPINGS.map((t) => <button key={t.id} onClick={() => setTop(t)} style={chipBtn(top.id === t.id, '#db2777')}>{t.label} {t.name}</button>)}
           </div>
         </div>
       )}
@@ -216,7 +271,7 @@ export default function CakeDecorGame({
       {mode === 'won' && (
         <div style={{ padding: '12px', backgroundColor: '#0f172a' }}>
           <p style={{ fontWeight: 'bold', fontSize: '16px', color: '#fbcfe8', margin: '0 0 8px' }}>
-            ¡Pastel delicioso en Nivel {level}! 🎂
+            ¡Pastel de lujo en Nivel {level}! 🎂
           </p>
           {level < 100 ? (
             <button onClick={() => startGame(level + 1)} style={{ ...primaryBtn, backgroundColor: '#16a34a', padding: '12px 22px' }}>Siguiente Nivel ({level + 1}) →</button>
@@ -230,7 +285,7 @@ export default function CakeDecorGame({
 }
 
 const chipBtn = (active, bg) => ({
-  padding: '9px 4px',
+  padding: '8px 4px',
   borderRadius: '10px',
   border: active ? '2px solid #facc15' : '1px solid rgba(255,255,255,0.2)',
   backgroundColor: bg,
