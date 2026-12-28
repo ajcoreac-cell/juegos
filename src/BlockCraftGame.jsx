@@ -2,11 +2,13 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 
 const MAP_W = 1000;
 const MAP_D = 1000;
-const MAX_H = 6;
-const TILE_W = 46;
-const TILE_H = 23;
-const BLOCK_H = 26;
-const VIEW_RADIUS = 8; // Bloques visibles alrededor del personaje
+const MAX_H = 7;
+
+// Bloques más pequeños para ver más mundo y construir con mayor detalle
+const TILE_W = 34;
+const TILE_H = 17;
+const BLOCK_H = 18;
+const VIEW_RADIUS = 11;
 
 const DIFF_CFG = {
   easy: { missionCount: 2, diamondRate: 0.045 },
@@ -22,6 +24,8 @@ const BLOCK_STYLES = {
   5: { name: 'Hojas', top: '#86efac', left: '#16a34a', right: '#14532d' },
   6: { name: 'Diamante', top: '#67e8f9', left: '#06b6d4', right: '#155e75', ore: true },
   7: { name: 'Oro', top: '#fef08a', left: '#eab308', right: '#854d0e', ore: true },
+  8: { name: 'Ladrillo', top: '#f87171', left: '#dc2626', right: '#991b1b' },
+  9: { name: 'Cristal', top: '#bae6fd', left: 'rgba(125,211,252,0.75)', right: 'rgba(56,189,248,0.6)' },
 };
 
 const HOTBAR = [
@@ -30,9 +34,11 @@ const HOTBAR = [
   { id: 2, label: '🟫' },
   { id: 3, label: '⬜' },
   { id: 4, label: '🪵' },
+  { id: 8, label: '🧱' },
+  { id: 9, label: '🧊' },
 ];
 
-// Hash determinístico para generar un mundo infinito/1000x1000 sin gastar RAM
+// Hash determinístico para generar un mundo 1000x1000 sin gastar RAM
 function hash2(x, y, seed) {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
   n = (n ^ (n >>> 13)) * 1274126177;
@@ -41,24 +47,23 @@ function hash2(x, y, seed) {
 
 function getBaseBlock(x, y, z, seed, diamondRate) {
   if (x < 0 || x >= MAP_W || y < 0 || y >= MAP_D || z < 0 || z >= MAX_H) return 0;
-  if (z === 0) return 3; // Base de piedra irrompible
+  if (z === 0) return 3; // Base de piedra
 
-  const hill = Math.sin(x * 0.18 + seed) * Math.cos(y * 0.18 + seed * 0.7);
+  const hill = Math.sin(x * 0.16 + seed) * Math.cos(y * 0.16 + seed * 0.7);
   const topZ = hill > 0.35 ? 2 : 1;
 
-  if (z < topZ) return 2; // Tierra debajo de colina
+  if (z < topZ) return 2;
   if (z === topZ) {
     const r = hash2(x, y, seed + 19);
-    if (r < diamondRate && !(x === 500 && y === 500)) return 6; // Diamante
-    if (r < diamondRate + 0.035 && !(x === 500 && y === 500)) return 7; // Oro
-    return 1; // Pasto
+    if (r < diamondRate && !(x === 500 && y === 500)) return 6;
+    if (r < diamondRate + 0.035 && !(x === 500 && y === 500)) return 7;
+    return 1;
   }
 
-  // Árboles dispersos
   const treeHash = hash2(x, y, seed + 73);
-  if (treeHash < 0.035 && !(x === 500 && y === 500)) {
-    if (z === topZ + 1) return 4; // Tronco
-    if (z === topZ + 2) return 5; // Copa
+  if (treeHash < 0.032 && !(x === 500 && y === 500)) {
+    if (z === topZ + 1) return 4;
+    if (z === topZ + 2) return 5;
   }
   return 0;
 }
@@ -78,22 +83,41 @@ function getTopZ(worldRef, x, y) {
   return 1;
 }
 
-// Generador de misiones por nivel
 function buildMissions(level, count) {
   const pool = [
+    { id: 'build', type: 'build', icon: '🏗️', label: 'Construye bloques', goal: Math.min(18, 5 + Math.floor(level / 4)) },
     { id: 'mine_diamond', type: 'mine', blockId: 6, icon: '💎', label: 'Mina diamantes', goal: Math.min(8, 2 + Math.floor(level / 8)) },
     { id: 'mine_gold', type: 'mine', blockId: 7, icon: '🟡', label: 'Mina oro', goal: Math.min(8, 2 + Math.floor(level / 6)) },
     { id: 'mine_any', type: 'mine_any', icon: '⛏️', label: 'Mina bloques', goal: Math.min(20, 6 + Math.floor(level / 3)) },
-    { id: 'build', type: 'build', icon: '🏗️', label: 'Construye bloques', goal: Math.min(16, 4 + Math.floor(level / 4)) },
-    { id: 'explore', type: 'explore', icon: '🧭', label: 'Explora pasos', goal: Math.min(80, 25 + level * 2) },
+    { id: 'explore', type: 'explore', icon: '🧭', label: 'Explora pasos', goal: Math.min(90, 30 + level * 2) },
   ];
-  // Rotar según el nivel para variar las misiones
   const selected = [];
   for (let i = 0; i < count; i++) {
-    const m = pool[(level + i) % pool.length];
+    const m = pool[(level + i - 1) % pool.length];
     selected.push({ ...m, progress: 0, done: false });
   }
   return selected;
+}
+
+// Animales 3D que caminan cerca del jugador
+function createInitialAnimals(px, py) {
+  const types = ['sheep', 'cow', 'pig'];
+  const list = [];
+  for (let i = 0; i < 10; i++) {
+    const angle = (i / 10) * Math.PI * 2;
+    const dist = 3 + Math.random() * 6;
+    list.push({
+      id: i,
+      type: types[i % types.length],
+      x: px + Math.cos(angle) * dist,
+      y: py + Math.sin(angle) * dist,
+      dx: 0,
+      dy: 0,
+      timer: Math.floor(Math.random() * 80),
+      facing: 1,
+    });
+  }
+  return list;
 }
 
 export default function BlockCraftGame({
@@ -109,7 +133,7 @@ export default function BlockCraftGame({
   const [level, setLevel] = useState(maxUnlocked);
   const [tool, setTool] = useState('pick');
   const [score, setScore] = useState(0);
-  const [inv, setInv] = useState({ 1: 8, 2: 8, 3: 6, 4: 6 });
+  const [inv, setInv] = useState({ 1: 12, 2: 12, 3: 10, 4: 12, 8: 16, 9: 10 });
   const [missions, setMissions] = useState([]);
   const [coords, setCoords] = useState({ x: 500, y: 500 });
   const [joyUI, setJoyUI] = useState({ dx: 0, dy: 0 });
@@ -130,12 +154,11 @@ export default function BlockCraftGame({
     walkFrame: 0,
     stepsAccum: 0,
     facing: 1,
-    camX: 0,
-    camY: 0,
     tool: 'pick',
-    inv: { 1: 8, 2: 8, 3: 6, 4: 6 },
+    inv: { 1: 12, 2: 12, 3: 10, 4: 12, 8: 16, 9: 10 },
     score: 0,
     missions: [],
+    animals: [],
     running: false,
   });
 
@@ -193,7 +216,7 @@ export default function BlockCraftGame({
   const startGame = (selectedLvl = level) => {
     const safeLevel = Math.min(selectedLvl, maxUnlocked, 100);
     const seed = safeLevel * 137 + 42;
-    const initInv = { 1: 8, 2: 8, 3: 6, 4: 6 };
+    const initInv = { 1: 12, 2: 12, 3: 10, 4: 12, 8: 16, 9: 10 };
     const initMissions = buildMissions(safeLevel, cfg.missionCount);
 
     const tempRef = {
@@ -214,12 +237,11 @@ export default function BlockCraftGame({
       walkFrame: 0,
       stepsAccum: 0,
       facing: 1,
-      camX: 0,
-      camY: 0,
       tool: 'pick',
       inv: initInv,
       score: 0,
       missions: initMissions,
+      animals: createInitialAnimals(500.5, 500.5),
       running: true,
     };
 
@@ -282,8 +304,8 @@ export default function BlockCraftGame({
         ctx.beginPath();
         ctx.moveTo(sx - hw, sy);
         ctx.lineTo(sx, sy + hh);
-        ctx.lineTo(sx, sy + hh + 6);
-        ctx.lineTo(sx - hw, sy + 6);
+        ctx.lineTo(sx, sy + hh + 5);
+        ctx.lineTo(sx - hw, sy + 5);
         ctx.closePath();
         ctx.fill();
 
@@ -291,14 +313,14 @@ export default function BlockCraftGame({
         ctx.beginPath();
         ctx.moveTo(sx + hw, sy);
         ctx.lineTo(sx, sy + hh);
-        ctx.lineTo(sx, sy + hh + 6);
-        ctx.lineTo(sx + hw, sy + 6);
+        ctx.lineTo(sx, sy + hh + 5);
+        ctx.lineTo(sx + hw, sy + 5);
         ctx.closePath();
         ctx.fill();
       }
 
       ctx.strokeStyle = 'rgba(0,0,0,0.16)';
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
       ctx.moveTo(sx, sy - hh);
       ctx.lineTo(sx + hw, sy);
@@ -312,10 +334,52 @@ export default function BlockCraftGame({
       if (style.ore) {
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(sx - 5, sy - 2, 2.5, 0, Math.PI * 2);
-        ctx.arc(sx + 6, sy + 3, 2, 0, Math.PI * 2);
+        ctx.arc(sx - 4, sy - 1, 2, 0, Math.PI * 2);
+        ctx.arc(sx + 4, sy + 2, 1.5, 0, Math.PI * 2);
         ctx.fill();
       }
+    };
+
+    const drawAnimal3D = (sx, sy, animal) => {
+      ctx.save();
+      ctx.translate(sx, sy);
+
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 9, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.scale(animal.facing, 1);
+
+      const palette =
+        animal.type === 'sheep'
+          ? { body: '#f8fafc', head: '#cbd5e1', legs: '#475569' }
+          : animal.type === 'cow'
+          ? { body: '#78350f', head: '#451a03', legs: '#1c1917' }
+          : { body: '#f9a8d4', head: '#f472b6', legs: '#db2777' };
+
+      // Patas
+      ctx.fillStyle = palette.legs;
+      ctx.fillRect(-6, -6, 3, 6);
+      ctx.fillRect(3, -6, 3, 6);
+
+      // Cuerpo cúbico 3D
+      ctx.fillStyle = palette.body;
+      ctx.beginPath();
+      ctx.roundRect(-8, -16, 16, 11, 2);
+      ctx.fill();
+
+      // Cabeza
+      ctx.fillStyle = palette.head;
+      ctx.beginPath();
+      ctx.roundRect(5, -20, 8, 8, 2);
+      ctx.fill();
+
+      // Ojo
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(10, -17, 1.8, 1.8);
+
+      ctx.restore();
     };
 
     const drawPlayer3D = (sx, sy, facing, walkFrame, activeTool) => {
@@ -324,44 +388,44 @@ export default function BlockCraftGame({
 
       ctx.fillStyle = 'rgba(0,0,0,0.32)';
       ctx.beginPath();
-      ctx.ellipse(0, 2, 12, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 2, 10, 5, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.scale(facing, 1);
-      const swing = Math.sin(walkFrame * 0.3) * 5;
+      const swing = Math.sin(walkFrame * 0.55) * 4.5;
 
       ctx.fillStyle = '#1e3a8a';
-      ctx.fillRect(-5 - swing * 0.4, -14, 5, 14);
+      ctx.fillRect(-4 - swing * 0.4, -12, 4, 12);
       ctx.fillStyle = '#2563eb';
-      ctx.fillRect(1 + swing * 0.4, -14, 5, 14);
+      ctx.fillRect(1 + swing * 0.4, -12, 4, 12);
 
       ctx.fillStyle = '#0284c7';
-      ctx.fillRect(-7, -30, 14, 17);
+      ctx.fillRect(-6, -24, 12, 13);
       ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(-7, -30, 6, 17);
+      ctx.fillRect(-6, -24, 5, 13);
 
       ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(-7, -45, 14, 15);
+      ctx.fillRect(-6, -36, 12, 12);
       ctx.fillStyle = '#451a03';
-      ctx.fillRect(-7, -45, 14, 5);
+      ctx.fillRect(-6, -36, 12, 4);
       ctx.fillStyle = '#0f172a';
-      ctx.fillRect(1, -37, 3, 3);
+      ctx.fillRect(1, -30, 2.5, 2.5);
 
       ctx.save();
-      ctx.translate(4, -27);
+      ctx.translate(3, -22);
       ctx.rotate(-swing * 0.05);
       ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(-2, 0, 5, 12);
+      ctx.fillRect(-1.5, 0, 4, 10);
       if (activeTool === 'pick') {
         ctx.fillStyle = '#78350f';
-        ctx.fillRect(0, 9, 13, 2.5);
+        ctx.fillRect(0, 7, 10, 2);
         ctx.fillStyle = '#67e8f9';
-        ctx.fillRect(10, 3, 3.5, 13);
+        ctx.fillRect(8, 2, 3, 11);
       } else {
         const st = BLOCK_STYLES[activeTool];
         if (st) {
           ctx.fillStyle = st.top;
-          ctx.fillRect(2, 6, 8, 8);
+          ctx.fillRect(2, 5, 7, 7);
         }
       }
       ctx.restore();
@@ -385,8 +449,8 @@ export default function BlockCraftGame({
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Movimiento con joystick en 3D
-      const speed = 0.09;
+      // Movimiento ágil con joystick
+      const speed = 0.18;
       if (Math.hypot(s.joyX, s.joyY) > 0.08) {
         const isoDx = (s.joyX + s.joyY) * speed;
         const isoDy = (s.joyY - s.joyX) * speed;
@@ -411,7 +475,32 @@ export default function BlockCraftGame({
         s.walkFrame = 0;
       }
 
-      // Actualizar coordenadas en HUD cada 150ms
+      // Mover animales de forma autónoma cerca del jugador
+      s.animals.forEach((a) => {
+        a.timer--;
+        if (a.timer <= 0) {
+          a.timer = 50 + Math.floor(Math.random() * 90);
+          if (Math.random() < 0.65) {
+            const ang = Math.random() * Math.PI * 2;
+            a.dx = Math.cos(ang) * 0.032;
+            a.dy = Math.sin(ang) * 0.032;
+            a.facing = a.dx - a.dy >= 0 ? 1 : -1;
+          } else {
+            a.dx = 0;
+            a.dy = 0;
+          }
+        }
+        a.x = Math.max(1, Math.min(MAP_W - 2, a.x + a.dx));
+        a.y = Math.max(1, Math.min(MAP_D - 2, a.y + a.dy));
+
+        // Si un animal queda muy lejos del jugador, reaparece cerca
+        if (Math.hypot(a.x - s.px, a.y - s.py) > VIEW_RADIUS + 4) {
+          const ang = Math.random() * Math.PI * 2;
+          a.x = Math.max(1, Math.min(MAP_W - 2, s.px + Math.cos(ang) * 8));
+          a.y = Math.max(1, Math.min(MAP_D - 2, s.py + Math.sin(ang) * 8));
+        }
+      });
+
       if (now - lastHudUpdate > 150) {
         lastHudUpdate = now;
         setCoords({ x: Math.floor(s.px), y: Math.floor(s.py) });
@@ -429,7 +518,6 @@ export default function BlockCraftGame({
         s.onGround = false;
       }
 
-      // Cámara centrada usando offset relativo al jugador (sin pérdida de precisión en coords 500..1000)
       const baseCx = Math.floor(s.px);
       const baseCy = Math.floor(s.py);
       const relPx = s.px - baseCx;
@@ -449,10 +537,9 @@ export default function BlockCraftGame({
       // Sol
       ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
       ctx.beginPath();
-      ctx.arc(vw - 55, 52, 26, 0, Math.PI * 2);
+      ctx.arc(vw - 50, 48, 24, 0, Math.PI * 2);
       ctx.fill();
 
-      // Renderizar solo los bloques visibles alrededor del jugador (chunk local)
       const minX = Math.max(0, baseCx - VIEW_RADIUS);
       const maxX = Math.min(MAP_W - 1, baseCx + VIEW_RADIUS);
       const minY = Math.max(0, baseCy - VIEW_RADIUS);
@@ -475,6 +562,18 @@ export default function BlockCraftGame({
             }
           }
         }
+
+        // Dibujar animales que están en esta profundidad
+        s.animals.forEach((a) => {
+          const ax = Math.floor(a.x);
+          const ay = Math.floor(a.y);
+          if (ax + ay === d && ax >= minX && ax <= maxX && ay >= minY && ay <= maxY) {
+            const az = getTopZ(s, a.x, a.y);
+            const pos = toIso(a.x - baseCx - 0.5, a.y - baseCy - 0.5, az - 0.25, targetOX, targetOY);
+            drawAnimal3D(pos.sx, pos.sy, a);
+          }
+        });
+
         if (!playerDrawn && d === pDepth) {
           const pPos = toIso(relPx - 0.5, relPy - 0.5, s.pz - 0.2, targetOX, targetOY);
           drawPlayer3D(pPos.sx, pPos.sy, s.facing, s.walkFrame, s.tool);
@@ -489,7 +588,7 @@ export default function BlockCraftGame({
     return () => cancelAnimationFrame(animId);
   }, [mode, advanceMission]);
 
-  // Minar o construir tocando el cubo
+  // Tocar para minar (Pico) o construir (Bloque)
   const handleCanvasTap = (e) => {
     if (mode !== 'playing' || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
@@ -507,7 +606,7 @@ export default function BlockCraftGame({
     const originY = vh / 2 - (relPx + relPy) * (TILE_H / 2) + s.pz * BLOCK_H;
 
     let hit = null;
-    let bestDist = 28;
+    let bestDist = 24;
 
     for (let y = baseCy + VIEW_RADIUS; y >= baseCy - VIEW_RADIUS; y--) {
       for (let x = baseCx + VIEW_RADIUS; x >= baseCx - VIEW_RADIUS; x--) {
@@ -602,7 +701,7 @@ export default function BlockCraftGame({
           <div style={{ fontSize: '48px', marginBottom: '6px' }}>⛏️</div>
           <h2 style={{ margin: 0, color: '#0f172a' }}>Block Craft 3D</h2>
           <p style={{ margin: '4px 0 6px', fontSize: '12px', color: '#0284c7', fontWeight: 'bold' }}>
-            Mundo 1000 × 1000 • Con Misiones
+            Mundo 1000 × 1000 • Animales y Misiones
           </p>
           <p style={{ margin: '0 0 8px', fontSize: '13px', color: '#64748b' }}>
             Dificultad: <strong>{difficulty.toUpperCase()}</strong> • Récord: {stats.record}
@@ -647,7 +746,7 @@ export default function BlockCraftGame({
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', touchAction: 'none' }}
         />
 
-        {/* Panel de Misiones flotante arriba a la izquierda */}
+        {/* Panel de Misiones */}
         {mode === 'playing' && (
           <div style={{
             position: 'absolute',
@@ -740,9 +839,9 @@ export default function BlockCraftGame({
         )}
       </div>
 
-      {/* Hotbar inferior */}
+      {/* Hotbar inferior con más bloques para construir */}
       {mode === 'playing' && (
-        <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', padding: '8px 6px', backgroundColor: '#0f172a' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: '5px', padding: '7px 4px', backgroundColor: '#0f172a', overflowX: 'auto' }}>
           {HOTBAR.map((item) => {
             const active = tool === item.id;
             const qty = typeof item.id === 'number' ? inv[item.id] || 0 : null;
@@ -751,8 +850,8 @@ export default function BlockCraftGame({
                 key={item.id}
                 onClick={() => setTool(item.id)}
                 style={{
-                  minWidth: '54px',
-                  height: '50px',
+                  minWidth: '46px',
+                  height: '46px',
                   borderRadius: '10px',
                   border: active ? '3px solid #facc15' : '2px solid #475569',
                   background: active ? '#334155' : '#1e293b',
@@ -761,13 +860,14 @@ export default function BlockCraftGame({
                   flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '18px',
+                  fontSize: '16px',
                   cursor: 'pointer',
+                  flexShrink: 0,
                 }}
               >
                 <span>{item.label}</span>
                 {qty !== null && (
-                  <span style={{ fontSize: '10px', fontWeight: 'bold', color: '#bae6fd', lineHeight: 1 }}>
+                  <span style={{ fontSize: '9px', fontWeight: 'bold', color: '#bae6fd', lineHeight: 1 }}>
                     {qty}
                   </span>
                 )}
